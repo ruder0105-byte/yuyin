@@ -1,0 +1,128 @@
+name: iPhone unsigned device IPA
+
+# Branch push or manual run: this produces an unsigned arm64 app bundle for
+# AltServer to re-sign with the user's own Apple ID. No Apple credentials are stored here.
+on:
+  push:
+    branches: [agent/unsigned-device-ipa]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yuyin-ios-unsigned-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-device-ipa:
+    name: Build no-health iPhone IPA (unsigned)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record toolchain
+        run: |
+          xcodebuild -version
+          xcrun swift --version
+          sw_vers
+          uname -m
+          xcode-select -p
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project with the no-HealthKit entitlement
+        working-directory: app/ios
+        run: |
+          cat > Config.xcconfig <<'EOF'
+          YUYIN_TEAM =
+          YUYIN_BUNDLE_ID = com.yuyin.pendant.unsigned
+          YUYIN_URL =
+          YUYIN_TOKEN =
+          YUYIN_ENTITLEMENTS = Yuyin/Yuyin-NoHealth.entitlements
+          EOF
+          xcodegen --version
+          xcodegen generate
+
+      - name: Compile arm64 device build without signing
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Yuyin.xcodeproj \
+            -scheme Yuyin \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/YuyinDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build | tee "$RUNNER_TEMP/yuyin-xcodebuild.log"
+
+      - name: Package unsigned IPA and verify its structure
+        run: |
+          set -euo pipefail
+          PRODUCTS="$RUNNER_TEMP/YuyinDerivedData/Build/Products/Release-iphoneos"
+          APP="$PRODUCTS/Yuyin.app"
+          test -d "$APP"
+          rm -rf "$RUNNER_TEMP/ipa" "$RUNNER_TEMP/signing-check"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" "$RUNNER_TEMP/signing-check"
+          cp -R "$APP" "$RUNNER_TEMP/ipa/Payload/Yuyin.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"
+          lipo -info "$APP/Yuyin"
+          file "$APP/Yuyin"
+          if codesign -dv "$APP" > "$RUNNER_TEMP/signing-check/codesign.txt" 2>&1; then
+            echo 'ERROR: expected an unsigned app' >&2
+            exit 1
+          else
+            echo 'PASS: no code signature, as required for AltServer re-signing'
+            cat "$RUNNER_TEMP/signing-check/codesign.txt"
+          fi
+          mkdir -p artifacts
+          (cd "$RUNNER_TEMP/ipa" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/artifacts/Yuyin-0.18.0-nohealth-unsigned.ipa")
+          cd artifacts
+          shasum -a 256 Yuyin-0.18.0-nohealth-unsigned.ipa > Yuyin-0.18.0-nohealth-unsigned.ipa.sha256
+          unzip -l Yuyin-0.18.0-nohealth-unsigned.ipa | sed -n '1,20p'
+          {
+            echo "commit=$GITHUB_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+            echo "version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"))"
+            echo "minimum_os=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")"
+            echo "entitlements_in_project=Yuyin/Yuyin-NoHealth.entitlements"
+            echo "signed=false"
+            echo "arch=$(lipo -archs "$APP/Yuyin")"
+            xcodebuild -version
+            xcodegen --version
+          } > build-metadata.txt
+          cat build-metadata.txt
+          cat Yuyin-0.18.0-nohealth-unsigned.ipa.sha256
+
+      - name: Save compiler diagnostics even if the build fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuyin-device-build-diagnostics
+          path: |
+            ${{ runner.temp }}/yuyin-xcodebuild.log
+            ${{ runner.temp }}/YuyinDerivedData/Logs/Build/*.xcactivitylog
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Yuyin-0.18.0-nohealth-unsigned-ipa
+          path: |
+            artifacts/Yuyin-0.18.0-nohealth-unsigned.ipa
+            artifacts/Yuyin-0.18.0-nohealth-unsigned.ipa.sha256
+            artifacts/build-metadata.txt
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
