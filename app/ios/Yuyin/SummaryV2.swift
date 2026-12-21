@@ -225,7 +225,7 @@ final class CrpSummaryV2Model: ObservableObject {
             self.error = String(localized: "重新总结没启动，请重试")
             return
         }
-        for _ in 0..<150 {
+        for _ in 0..<300 {
             try? await Task.sleep(nanoseconds: 2_000_000_000)
             if selected != key { return }
             await loadSelected()
