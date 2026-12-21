@@ -1,0 +1,117 @@
+name: iPhone simulator visual smoke
+
+on:
+  push:
+    branches: [agent/simulator-smoke]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yuyin-ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator-smoke:
+    name: Build and screenshot three-tab UI in iPhone Simulator
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record toolchain
+        run: |
+          xcodebuild -version
+          xcrun swift --version
+          sw_vers
+          uname -m
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project for simulator
+        working-directory: app/ios
+        run: |
+          cat > Config.xcconfig <<'EOF'
+          YUYIN_TEAM =
+          YUYIN_BUNDLE_ID = com.yuyin.pendant.unsigned
+          YUYIN_URL =
+          YUYIN_TOKEN =
+          YUYIN_ENTITLEMENTS = Yuyin/Yuyin-NoHealth.entitlements
+          EOF
+          xcodegen generate
+
+      - name: Pick an available iPhone simulator
+        id: sim
+        run: |
+          UDID=$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          picks = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      picks.append((runtime, d["name"], d["udid"]))
+          if not picks:
+              raise SystemExit("No available iPhone simulator")
+          picks.sort()
+          print(picks[-1][2])
+          print(f"Picked {picks[-1][1]} from {picks[-1][0]}", file=__import__("sys").stderr)
+          PY
+          )
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build simulator app
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Yuyin.xcodeproj \
+            -scheme Yuyin \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/YuyinSimDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build | tee "$RUNNER_TEMP/yuyin-simulator-xcodebuild.log"
+
+      - name: Boot simulator, launch with demo data, capture each tab
+        env:
+          SIM_UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/simulator
+          APP="$RUNNER_TEMP/YuyinSimDerivedData/Build/Products/Debug-iphonesimulator/Yuyin.app"
+          test -d "$APP"
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl status_bar "$SIM_UDID" override --time '9:41' --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          xcrun simctl install "$SIM_UDID" "$APP"
+          xcrun simctl launch "$SIM_UDID" com.yuyin.pendant.unsigned -demo -shot -tour
+          sleep 2
+          xcrun simctl io "$SIM_UDID" screenshot artifacts/simulator/01-status.png
+          sleep 4
+          xcrun simctl io "$SIM_UDID" screenshot artifacts/simulator/02-summary.png
+          sleep 3.6
+          xcrun simctl io "$SIM_UDID" screenshot artifacts/simulator/03-all.png
+          sleep 4.5
+          xcrun simctl io "$SIM_UDID" screenshot artifacts/simulator/04-back-to-status.png
+          xcrun simctl spawn "$SIM_UDID" log show --style compact --last 2m --predicate 'process == "Yuyin"' > artifacts/simulator/app.log 2>&1 || true
+          ls -lh artifacts/simulator
+
+      - name: Upload simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuyin-simulator-screenshots
+          path: |
+            artifacts/simulator
+            ${{ runner.temp }}/yuyin-simulator-xcodebuild.log
+          if-no-files-found: warn
+          retention-days: 7
