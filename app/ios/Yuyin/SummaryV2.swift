@@ -75,7 +75,7 @@ struct CrpCalCell: Identifiable {
 
 // MARK: - Summary model
 
-private struct CrpSummaryV2Response: Decodable {
+struct CrpSummaryV2Response: Decodable {
     let date: String
     var busy: Bool? = nil
     var dirty: Bool? = nil

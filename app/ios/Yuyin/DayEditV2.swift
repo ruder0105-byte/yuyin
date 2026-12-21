@@ -78,12 +78,16 @@ final class CrpDayEditV2Model: ObservableObject {
         blocks[bi].lines[li] = line
     }
 
+    private func editedCopy(_ line: Line, text: String, who: String?) -> Line {
+        Line(id: line.id, t: line.t, text: text, lang: line.lang, who: who, dur: line.dur,
+             draft: line.draft, low: line.low, spk: line.spk, hide: line.hide)
+    }
+
     func edit(_ line: Line, text: String, who: String?) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { error = String(localized: "文字不能为空"); return false }
         if demo {
-            var copy = line; copy.text = trimmed; copy.who = who
-            replace(copy)
+            replace(editedCopy(line, text: trimmed, who: who))
             error = nil
             return true
         }
@@ -92,8 +96,7 @@ final class CrpDayEditV2Model: ObservableObject {
             var body: [String: Any] = ["text": trimmed]
             body["who"] = who ?? NSNull()
             _ = try await V5API.send("/v1/utt/\(line.id)", json: body, as: OK.self)
-            var copy = line; copy.text = trimmed; copy.who = who
-            replace(copy)
+            replace(editedCopy(line, text: trimmed, who: who))
             error = nil
             return true
         } catch {
