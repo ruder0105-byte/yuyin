@@ -18,6 +18,7 @@ enum V5 {
     static let sub = dyn(0x5B6478, 0x98A2B8)
     static let faint = dyn(0x8892A6, 0x677188)
     static let accent = dyn(0x5146E5, 0x8A85FF)
+    static let onAccent = dyn(0xFFFFFF, 0x111827)      // 主靛上面的字/点：浅色白，深色深墨
     static let accentSoft = dyn(0x5146E5, 0x8A85FF, 0.10, 0.16)
     static let green = dyn(0x0B7A53, 0x34D399)
     static let greenSoft = dyn(0x0B7A53, 0x34D399, 0.12, 0.15)

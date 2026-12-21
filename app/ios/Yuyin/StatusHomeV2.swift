@@ -500,7 +500,7 @@ struct CrpStatusHomeV2: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(on ? .white : V5.sub)
+                .foregroundStyle(on ? V5.onAccent : V5.sub)
                 .padding(.horizontal, 9)
                 .frame(height: 27)
                 .background(on ? V5.accent : Color.clear, in: Capsule())

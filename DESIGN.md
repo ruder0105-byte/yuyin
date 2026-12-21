@@ -20,6 +20,7 @@ identity; it is to make the existing identity hold up in both appearances.
 | secondary ink | `#5B6478` | `#98A2B8` |
 | faint ink | `#8892A6` | `#677188` |
 | accent | `#5146E5` | `#8A85FF` |
+| on-accent text/dot | `#FFFFFF` | `#111827` |
 | accent soft fill | accent @ 10% | accent @ 16% |
 | card | `#FFFFFF` @ 94% | `#181B26` @ 92% |
 | soft fill | `#E6E9F2` | `#212536` |

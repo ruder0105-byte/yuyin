@@ -336,9 +336,9 @@ struct CrpSummaryCalendarV2: View {
                 Text("\(c.day)")
                     .font(.system(size: 14, weight: c.isSelected || c.isToday ? .bold : .regular))
                     .monospacedDigit()
-                    .foregroundStyle(c.isSelected ? Color.white : !c.inMonth ? V5.faint.opacity(0.55) : c.isToday ? V5.accent : V5.ink)
+                    .foregroundStyle(c.isSelected ? V5.onAccent : !c.inMonth ? V5.faint.opacity(0.55) : c.isToday ? V5.accent : V5.ink)
                 if c.hasData {
-                    Circle().fill(c.isSelected ? Color.white : V5.accent).frame(width: 4, height: 4).offset(y: 13)
+                    Circle().fill(c.isSelected ? V5.onAccent : V5.accent).frame(width: 4, height: 4).offset(y: 13)
                 }
             }
             .frame(maxWidth: .infinity).frame(height: 35)
@@ -387,7 +387,7 @@ struct CrpSummaryCalendarV2: View {
                     Spacer()
                     if !m.busy {
                         Button("重新总结") { Task { await m.reSummarize() } }
-                            .font(.system(size: 12.5, weight: .bold)).foregroundStyle(.white)
+                            .font(.system(size: 12.5, weight: .bold)).foregroundStyle(V5.onAccent)
                             .padding(.horizontal, 11).frame(height: 30)
                             .background(V5.accent, in: Capsule())
                             .disabled(m.refreshing)
