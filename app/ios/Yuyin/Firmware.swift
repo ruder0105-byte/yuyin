@@ -245,9 +245,7 @@ struct FirmwareSheet: View {
             Section {
                 Button { up.start(pendant) } label: { Text("升级到 \(target)").frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent).listRowBackground(Color.clear).disabled(lowBattery)
-            } footer: {
-                Text(lowBattery ? "电量太低，先充一会儿电再升级。" : "大约 3 分钟。吊坠放在手机旁边，别切到别的 App。升级时不录音，配对不用重做。")
-            }
+            } footer: { if lowBattery { Text("电量太低，先充一会儿电再升级。") } }
         } else if pendant.link == .connected, pendant.fw != nil {
             Section { Label(pendant.fw?.contains("yy") == true ? "已经是最新的" : "这个吊坠是原版固件，不在这里升级", systemImage: "checkmark.circle").foregroundStyle(.secondary) }
         }
@@ -255,8 +253,6 @@ struct FirmwareSheet: View {
             Section {
                 Button(up.searching ? "正在找…" : "找一找停在升级模式的吊坠") { up.resume(pendant) }.disabled(up.searching)
                 if up.notFound { Text("附近没有停在升级模式的吊坠。").font(.footnote).foregroundStyle(.secondary) }
-            } footer: {
-                Text("上次升级传到一半断了的话，吊坠会一直等在升级模式里（连不上、不录音）。把它放到手机旁边点这里，接着传完。")
             }
         }
     }
@@ -268,7 +264,7 @@ struct FirmwareSheet: View {
                 ProgressView(value: up.phase == .uploading ? Double(up.percent) / 100 : (up.phase == .finishing || up.phase == .waiting ? 1 : 0))
                 Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
             }.padding(.vertical, 6)
-        } footer: { Text("吊坠放在手机旁边，别关掉余音。中途断了也不会坏，再点一次就接着传。") }
+        }
     }
 
     private var title: LocalizedStringKey {
@@ -288,7 +284,7 @@ struct FirmwareSheet: View {
         Section {
             Label("升级好了", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.headline)
             LabeledContent("固件", value: (up.from.map { "\($0) → " } ?? "") + (pendant.fw ?? ""))
-        } footer: { Text("吊坠已经重新连上，接着录。") }
+        }
     }
 
     @ViewBuilder private func failed(_ why: String) -> some View {

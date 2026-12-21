@@ -49,7 +49,7 @@ struct SummaryV5View: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("总结").font(.system(size: 30, weight: .bold)).foregroundStyle(V5.ink)
+                    Text("洞察与灵感").font(.system(size: 30, weight: .bold)).foregroundStyle(V5.ink)
                     Spacer()
                     Button { withAnimation(.easeInOut(duration: 0.2)) { xray.toggle() } } label: {
                         Text(xray ? "◉ 透视" : "◎ X-Ray").font(.system(size: 12.5, weight: .bold)).foregroundStyle(xray ? .white : V5.xray)
@@ -77,10 +77,10 @@ struct SummaryV5View: View {
     private var insightsCard: some View {
         let list = m.insights?.insights ?? []
         return VStack(alignment: .leading, spacing: 8) {
-            V5Section(title: String(localized: "洞察"), right: list.isEmpty ? nil : String(localized: "最多 3 条 · AI 跨天挑的"))
+            V5Section(title: String(localized: "洞察"))
             VStack(alignment: .leading, spacing: 0) {
                 if list.isEmpty {
-                    Text(m.insights?.busy == true ? "AI 正在读最近两周…" : m.insights == nil ? "在取…" : "最近没有值得说的规律。宁缺毋滥，有了再出现。")
+                    Text(m.insights?.busy == true ? "生成中" : "—")
                         .font(.system(size: 13.5)).foregroundStyle(V5.sub).padding(.vertical, 16)
                 }
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, ins in
@@ -122,16 +122,16 @@ struct SummaryV5View: View {
                 }.buttonStyle(.plain)
             }
             if list.isEmpty {
-                Text(tab == 0 ? "近 2 天还没有灵感。独白或聊天里说出想法，段结束几分钟后会出现在这里。" : "还没有收藏的灵感。在「近 2 天」里点 ☆，就会一直留着。")
+                Text("—")
                     .font(.system(size: 13)).foregroundStyle(V5.faint).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 12).porcelain(20)
             }
             ForEach(list) { sp in sparkCard(sp) }
             if nPool > 0 {
                 Button { showRescue = true } label: {
                     HStack {
-                        Text("48 小时内另有 \(nPool) 条零碎念叨没推上来").foregroundStyle(V5.sub)
+                        Text("48 小时打捞池").foregroundStyle(V5.sub)
                         Spacer()
-                        Text("透视打捞 ›").fontWeight(.bold).foregroundStyle(V5.xray)
+                        Text("\(nPool)").fontWeight(.bold).foregroundStyle(V5.xray)
                     }.font(.system(size: 12.5)).padding(.horizontal, 14).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 16).strokeBorder(V5.xray.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 }.buttonStyle(.plain)
@@ -161,7 +161,7 @@ struct SummaryV5View: View {
                 HStack {
                     V5Chip(text: Self.sourceLabel(sp), color: sp.source == "chat" ? V5.blue : V5.accent, bg: sp.source == "chat" ? V5.blueSoft : V5.accentSoft)
                     Spacer()
-                    if sp.saved { V5Chip(text: String(localized: "★ 一直留着"), color: V5.green, bg: V5.greenSoft) }
+                    if sp.saved { V5Chip(text: String(localized: "★ 已收藏"), color: V5.green, bg: V5.greenSoft) }
                     else if let h = sp.left_h { V5Chip(text: String(localized: "剩 \(Int(h.rounded()))h"), color: urgent ? V5.amber : V5.faint, bg: urgent ? V5.amberSoft : V5.cardSoft) }
                 }
                 Text(sp.title).font(.system(size: 15, weight: .bold)).foregroundStyle(V5.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
@@ -192,9 +192,9 @@ struct SummaryV5View: View {
         Button { asking = "" } label: {
             HStack(spacing: 10) {
                 Image(systemName: "sparkle").font(.system(size: 14, weight: .bold)).foregroundStyle(V5.accent)
-                Text("问 AI：汇总想法、查某段对话、看压力…").font(.system(size: 13.5)).foregroundStyle(V5.sub).lineLimit(1)
+                Text("问 AI").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(V5.sub).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("提问").font(.system(size: 12.5, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 6).background(V5.accent, in: Capsule())
+                Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).frame(width: 28, height: 28).background(V5.accent, in: Circle())
             }.padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
             .background(.ultraThinMaterial, in: Capsule())
             .background(V5.card.opacity(0.6), in: Capsule())
@@ -280,7 +280,8 @@ struct SparkSheet: View {
                 HStack {
                     V5Chip(text: "# " + displayName(sp.topic ?? "其他"), color: V5.accent, bg: V5.accentSoft)
                     Spacer()
-                    V5Chip(text: sp.saved ? String(localized: "★ 一直留着") : String(localized: "没收藏 · 剩 \(Int((sp.left_h ?? 0).rounded()))h 清走"), color: sp.saved ? V5.green : V5.amber, bg: sp.saved ? V5.greenSoft : V5.amberSoft)
+                    if sp.saved { V5Chip(text: String(localized: "★ 已收藏"), color: V5.green, bg: V5.greenSoft) }
+                    else if let h = sp.left_h { V5Chip(text: String(localized: "剩 \(Int(h.rounded()))h"), color: V5.amber, bg: V5.amberSoft) }
                 }
                 Text(sp.title).font(.system(size: 18, weight: .bold)).foregroundStyle(V5.ink).fixedSize(horizontal: false, vertical: true)
                 Text("「\(sp.quote)」").font(.system(size: 15)).foregroundStyle(V5.ink.opacity(0.85)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
@@ -292,7 +293,7 @@ struct SparkSheet: View {
                         }
                     }
                     Button(action: star) {
-                        Text(sp.saved ? "取消收藏" : "☆ 收藏，一直留着").frame(maxWidth: .infinity).padding(.vertical, 11).background(V5.accentSoft, in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(V5.accent)
+                        Text(sp.saved ? "取消收藏" : "☆ 收藏").frame(maxWidth: .infinity).padding(.vertical, 11).background(V5.accentSoft, in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(V5.accent)
                     }
                 }.font(.system(size: 14, weight: .semibold)).buttonStyle(.plain)
                 Spacer()
@@ -315,7 +316,6 @@ struct RescueSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("AI 觉得像随口一句、拿不准是不是视频声音的，没推到前台。48 小时内觉得有用就捞回来。").font(.system(size: 13)).foregroundStyle(V5.sub)
                     if list.isEmpty { Text(loaded ? "打捞池是空的" : "在取…").font(.system(size: 13.5)).foregroundStyle(V5.faint).padding(.vertical, 20) }
                     ForEach(list) { r in RescueRow(r: r, done: done.contains(r.id)) { Task { await rescue(r) } } }
                 }.padding(16)
@@ -372,7 +372,7 @@ struct SynthSheet: View {
                     } else if let err {
                         Text(err).foregroundStyle(V5.amber)
                     } else {
-                        HStack(spacing: 10) { ProgressView(); Text("AI 在把收藏的想法连起来…（约半分钟）").foregroundStyle(V5.sub) }.padding(.top, 30)
+                        HStack(spacing: 10) { ProgressView(); Text("生成中").foregroundStyle(V5.sub) }.padding(.top, 30)
                     }
                 }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
             }

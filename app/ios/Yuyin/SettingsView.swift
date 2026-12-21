@@ -16,7 +16,11 @@ struct SettingsView: View {
     @AppStorage("push_card") private var pushCard = true
     @AppStorage("push_dev") private var pushDev = true
     @StateObject private var obs = ObsModel()
+    @StateObject private var rhythm = RhythmModel()
     @State private var showObs = Config.argText("-open") == "obs"
+    @State private var hub: Hub?
+    @State private var marked = false
+    enum Hub: String, Identifiable { case center, rhythm, insights; var id: String { rawValue } }
     /// 截图、调试用：启动参数 -open src | push | ai | voice | asr | home | keep | about | hw | lang | obs 直接进那一页。
     @State private var path: [String] = {
         let a = ProcessInfo.processInfo.arguments
@@ -39,6 +43,12 @@ struct SettingsView: View {
                     ObservabilityCard(m: obs) { showObs = true }
                         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
+                Section("全部功能") {
+                    Button { hub = .center } label: { SettingRow(icon: "slider.horizontal.3", color: V5.accent, title: "设备中心") }
+                    Button { hub = .rhythm } label: { SettingRow(icon: "waveform.path.ecg", color: V5.green, title: "节律") }
+                    Button { marked = true; markNow() } label: { SettingRow(icon: "bookmark.fill", color: V5.blue, title: "标记这一刻", value: marked ? String(localized: "已标记") : "") }
+                    Button { hub = .insights } label: { SettingRow(icon: "sparkles", color: V5.purple, title: "洞察与灵感") }
+                }.listRowBackground(V5.card)
                 Section("专注与 AI") {
                     NavigationLink(value: "ai") { SettingRow(icon: "sparkles", color: V5.accent, title: "AI 与专注规则", value: String(localized: "≤3 条 · 48h")) }
                     NavigationLink(value: "push") { SettingRow(icon: "bell.fill", color: .red, title: "通知", value: pushCard || pushDev ? String(localized: "要紧的才推") : String(localized: "关了")) }
@@ -67,12 +77,12 @@ struct SettingsView: View {
                     }.padding(.vertical, 4)
                     NavigationLink(value: "lang") { SettingRow(icon: "globe", color: V5.blue, title: "语言", value: AppLanguage.name(AppLanguage.choice)) }
                     NavigationLink(value: "about") { SettingRow(icon: "info", color: .gray, title: "关于与演示", value: AboutView.version) }
-                } header: { Text("硬件、传输与外观") } footer: { VStack(spacing: 8) { PendingFooter(); Text("所有数据只传给你家里的电脑。").frame(maxWidth: .infinity) } }
+                } header: { Text("硬件、传输与外观") }
                 .listRowBackground(V5.card)
             }
             .scrollContentBackground(.hidden)
             .background(V5Background())
-            .navigationTitle("设置")
+            .navigationTitle("全部")
             .navigationDestination(for: String.self) { p in
                 Group {
                     switch p {
@@ -90,8 +100,34 @@ struct SettingsView: View {
                 }.scrollContentBackground(.hidden).background(V5Background())
             }
             .sheet(isPresented: $showObs) { ObservabilitySheet(m: obs).presentationDetents([.large]) }
+            .sheet(item: $hub) { h in
+                Group {
+                    switch h {
+                    case .center:
+                        DeviceCenterView(day: app.todayData)
+                    case .rhythm:
+                        RhythmSheet(model: rhythm)
+                    case .insights:
+                        NavigationStack {
+                            SummaryV5View()
+                                .toolbar { ToolbarItem(placement: .topBarLeading) { Button("完成") { hub = nil } } }
+                                .navigationTitle("洞察与灵感").navigationBarTitleDisplayMode(.inline)
+                        }
+                    }
+                }.presentationDetents([.large]).presentationDragIndicator(.visible)
+            }
             .task { await link.refreshConfig() }
-            .task { while !Task.isCancelled { if app.tab == 3 { await obs.load() }; try? await Task.sleep(nanoseconds: 60_000_000_000) } }
+            .task { while !Task.isCancelled { if app.tab == 2 { await obs.load() }; try? await Task.sleep(nanoseconds: 60_000_000_000) } }
+            .onChange(of: app.tab) { _, t in if t == 2 { Task { await obs.load() } } }
+        }
+    }
+
+    private func markNow() {
+        let t = nowMs()
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Task {
+            _ = try? await Server.call("/v1/marks", method: "POST", json: ["device": Config.deviceID, "t": t])
+            await app.refreshToday()
         }
     }
 }
@@ -123,7 +159,6 @@ struct SourcesView: View {
 
     var body: some View {
         List {
-            Section {} footer: { Text("打开的会记下来，传回你家里的电脑，用来切场景、算压力、写总结。标「新」的是这一版加的。").font(.system(size: 14)) }
             ForEach(["吊坠 DevKit 1", "手机", "Apple Watch"], id: \.self) { g in
                 Section(Self.groupName(g)) {
                     ForEach(Self.items.filter { $0.group == g }, id: \.key) { x in
@@ -134,7 +169,6 @@ struct SourcesView: View {
                     }
                 }
             }
-            Section {} footer: { Text("Apple Watch 的数据来自苹果健康，第一次会让你授权一次；在 iPhone 的「健康 → 共享 → App → 余音」可以逐项改。日历连标题一起传。") }
         }
         .id(tick)
         .navigationTitle("数据来源").navigationBarTitleDisplayMode(.inline)
@@ -180,7 +214,6 @@ struct SourcesView: View {
                     Text(x.title)
                     if x.new { Text("新").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Color.tint).padding(.horizontal, 5).padding(.vertical, 1).background(Color.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 4)) }
                 }
-                Text(x.sub).font(.footnote).foregroundStyle(Color.secondary)
                 if on, let st = status(x.key) { Text(st).font(.system(size: 12, weight: .medium)).foregroundStyle(warn(x.key) ? Color.orange : Color.tint) }
             }
             Spacer(minLength: 6)
@@ -230,7 +263,7 @@ struct PushView: View {
             if denied {
                 Section {
                     Button { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } } label: {
-                        Label("iPhone 设置里关了余音的通知，点这里去打开", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                        Label("iPhone 设置里关了 Cyber Ruder Plan 的通知，点这里去打开", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                 }
             }
@@ -239,14 +272,14 @@ struct PushView: View {
                 Toggle(isOn: $dev) { TwoLine(title: "设备的红色问题", sub: "吊坠没连上、声音传不回家") }
                 Toggle(isOn: $practice) { TwoLine(title: "上车时提醒在练的事", sub: "开始坐车或连上 CarPlay 时推一句，3 小时最多一次") }
                 Toggle(isOn: $watchNight) { TwoLine(title: "睡前提醒戴手表", sub: "22 点后手表没心率时提醒一次") }
-            } header: { Text("推什么") } footer: { Text("只推要紧的，其余进 App 里的总结和设备页。") }
+            } header: { Text("推什么") }
             Section {
                 Toggle(isOn: $quiet) { TwoLine(title: "夜里静音", sub: "23:00 – 7:00 不推，早上一起看") }
                 Toggle(isOn: $cap) { TwoLine(title: "每天最多 3 条", sub: "超过的放进总结里") }
             }
             Section {
                 Button("发一条试试") { Notifier.shared.test(); sent = String(localized: "发了。锁屏或回到桌面才看得到横幅。") }
-            } footer: { Text(sent ?? String(localized: "试的这条不算进每天 3 条，夜里也照发。")) }
+            } footer: { if let sent { Text(sent) } }
         }
         .navigationTitle("通知").navigationBarTitleDisplayMode(.inline)
         .task { denied = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied }
@@ -266,7 +299,7 @@ struct KeepView: View {
                         HStack { Text(v == 0 ? "一直留着" : "\(v) 天").foregroundStyle(Color.primary); Spacer(); if (link.retainDays ?? 0) == v { Image(systemName: "checkmark").fontWeight(.semibold) } }
                     }
                 }
-            } footer: { Text("文字一直都在。原始声音留着，以后换了更准的转写可以重转一遍，教声音也要用它。") }
+            }
         }
         .navigationTitle("原始声音留多久").navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("家里超过 \(ask ?? 0) 天的原始声音会被删掉，文字还在。删了就不能重转、重听。", isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } }), titleVisibility: .visible) {
@@ -297,13 +330,13 @@ struct LanguageView: View {
                         HStack { Text(verbatim: AppLanguage.name(c)).foregroundStyle(Color.primary); Spacer(); if choice == c { Image(systemName: "checkmark").fontWeight(.semibold) } }
                     }
                 }
-            } footer: { Text("换了之后要重新打开余音才生效。日期和星期跟着界面语言走；家里的电脑写的内容（转写、总结）不变。") }
+            }
         }
         .navigationTitle("语言").navigationBarTitleDisplayMode(.inline)
-        .alert("重新打开余音后生效", isPresented: $ask) {
+        .alert("重新打开 Cyber Ruder Plan 后生效", isPresented: $ask) {
             Button("现在关掉") { AppLanguage.closeToApply() }
             Button("稍后", role: .cancel) {}
-        } message: { Text("现在关掉余音，再点开一次。关着的时候不录。") }
+        } message: { Text("现在关掉 Cyber Ruder Plan，再点开一次。关着的时候不录。") }
     }
 }
 
@@ -324,7 +357,7 @@ struct AboutView: View {
             }
             Section {
                 Toggle("用演示数据", isOn: Binding(get: { app.demoDay }, set: { app.demoDay = $0; app.day = nil; Task { await app.refresh() } }))
-            } footer: { Text("给别人看界面时用：记录页换成一天编好的数据，不读你家里的电脑。") }
+            }
         }
         .navigationTitle("关于").navigationBarTitleDisplayMode(.inline)
     }
@@ -349,7 +382,7 @@ struct SettingRow: View {
 struct TwoLine: View {
     let title: LocalizedStringKey, sub: LocalizedStringKey
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) { Text(title).foregroundStyle(Color.primary); Text(sub).font(.footnote).foregroundStyle(Color.secondary) }
+        Text(title).foregroundStyle(Color.primary)
     }
 }
 
@@ -394,16 +427,16 @@ struct ServiceView: View {
         let engine = link.engine == "fast" ? "SenseVoice" : "Qwen3-ASR"
         let pend = String(localized: "吊坠"), phone = String(localized: "手机"), net = String(localized: "网络"), home = String(localized: "家里的电脑")
         if !link.paired {
-            return StatusHero(ok: false, title: String(localized: "还没配对"), sub: String(localized: "点家里的电脑给的配对链接，或者复制后在下面粘贴。在这之前声音先存在手机里。"),
+            return StatusHero(ok: false, title: String(localized: "还没配对"), sub: "",
                               chain: [(pend, true), (phone, true), (net, false), (home, false)])
         }
         guard let a = link.active else {
-            return StatusHero(ok: false, title: String(localized: "现在连不上"), sub: (link.online ? String(localized: "表里的地址都没回应。") : String(localized: "没有网络。")) + String(localized: "声音先存在手机里，能连上时自动接着传。"),
+            return StatusHero(ok: false, title: String(localized: "现在连不上"), sub: link.online ? String(localized: "地址无响应") : String(localized: "没有网络"),
                               chain: [(pend, true), (phone, true), (net, false), (home, false)])
         }
         let via = a.kind == "lan" ? "Wi-Fi" : String(localized: "公网")
         if blockedByCellular {
-            return StatusHero(ok: false, title: String(localized: "能连上，但没开流量上传"), sub: String(localized: "声音先存在手机里，连上 Wi-Fi 再传。想现在传，回上一页打开「用流量上传」。"),
+            return StatusHero(ok: false, title: String(localized: "能连上，但没开流量上传"), sub: "",
                               chain: [(pend, true), (phone, true), (via, false), (home, false)])
         }
         var ms = ""
@@ -417,8 +450,8 @@ struct ServiceView: View {
         List {
             Section { hero }
             Section("怎么连") {
-                choice("auto", "自动", "在家走 Wi-Fi，出门走公网，不用手动切")
-                choice("lan", "只在家里 Wi-Fi 传", "出门先存手机，回家再传")
+                choice("auto", "自动", nil)
+                choice("lan", "只在家里 Wi-Fi 传", nil)
                 choice("wan", "只走公网", nil)
             }
             Section {
@@ -426,7 +459,7 @@ struct ServiceView: View {
                     .onDelete { link.endpoints.remove(atOffsets: $0) }
                     .onMove { link.endpoints.move(fromOffsets: $0, toOffset: $1) }
                 Button("添加地址…") { adding = true }
-            } header: { Text("地址（从上往下试，哪个先通用哪个）") } footer: { Text("换网络时自动重新试一遍。左滑删除；点右上角「编辑」拖动改顺序。") }
+            } header: { Text("地址") }
             Section {
                 LabeledContent("钥匙", value: link.paired ? String(localized: "已保存在钥匙串") : String(localized: "还没有"))
                 Button("粘贴配对链接") {
@@ -434,7 +467,7 @@ struct ServiceView: View {
                     msg = String(localized: "在配对…")
                     Task { let r = await link.pair(link: s); msg = String(localized: "\(r)。") }
                 }
-            } footer: { Text(msg ?? String(localized: "配对链接由家里的电脑给出，一次有效。每台手机有自己的钥匙，丢了可以单独作废。")) }
+            } footer: { if let msg { Text(msg) } }
             Section {
                 Toggle(isOn: $link.follow) { TwoLine(title: "跟着家里的电脑更新", sub: "电脑换了地址，手机下次连上时自动改这张表") }
             }
@@ -495,10 +528,10 @@ struct AddEndpointSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("名字，比如 公司的电脑", text: $name)
+                    TextField("名字", text: $name)
                     TextField("https://… 或 http://192.168.…", text: $url).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                     SecureField("钥匙（留空 = 用现在的）", text: $key)
-                } footer: { Text("一般不用手填：点配对链接，地址和钥匙会一次填好。") }
+                }
                 Section {
                     Button("保存并测试") {
                         if !key.trimmingCharacters(in: .whitespaces).isEmpty { link.setToken(key) }
@@ -526,10 +559,10 @@ struct EngineView: View {
             Section {
                 pick("accurate", "更准", "Qwen3-ASR：中英混说更准，带标点。10 秒的话约 1 秒转完")
                 pick("fast", "快", "SenseVoice：几乎立刻出字，错字多一些，没有标点")
-            } footer: { Text(note ?? String(localized: "引擎跑在家里的电脑上，这里只是告诉它用哪一个。只管之后新录的。")) }
+            } footer: { if let note { Text(note) } }
             Section {
                 Button("用现在的引擎重新转一遍") { retranscribe() }.disabled(redoing)
-            } header: { Text("以前的记录") } footer: { Text(redo ?? String(localized: "原始声音还留着的日子都能重转。")) }
+            } header: { Text("以前的记录") } footer: { if let redo { Text(redo) } }
         }
         .navigationTitle("转录引擎").navigationBarTitleDisplayMode(.inline)
         .task { await link.refreshConfig() }
@@ -593,7 +626,7 @@ struct VoiceView: View {
                     let mine = today["me"] ?? 0, secs = Int(seconds)
                     StatusHero(ok: true, title: String(localized: "认得你了"), sub: String(localized: "教过 \(samples) 次，共 \(secs) 秒。") + (all > 0 ? String(localized: "今天 \(all) 句里，\(mine) 句是你说的。") : ""))
                 } else if enrolled == false {
-                    StatusHero(ok: nil, title: String(localized: "还不认识你的声音"), sub: String(localized: "教一次，时间轴里就能分出哪句是你说的、哪句是别人说的。"))
+                    StatusHero(ok: nil, title: String(localized: "还不认识你的声音"), sub: "")
                 } else {
                     StatusHero(ok: false, title: err == nil ? String(localized: "在问家里的电脑…") : String(localized: "现在问不到"), sub: err ?? "")
                 }
@@ -601,15 +634,14 @@ struct VoiceView: View {
             Section {
                 Button { sheet = .teach } label: { HStack { TwoLine(title: "现在教", sub: "戴着吊坠念一段话，约 20 秒"); Spacer(); Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary) } }
                 Button { sheet = .pick } label: { HStack { TwoLine(title: "从最近的话里挑", sub: "听一听，勾出是你说的那几句"); Spacer(); Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary) } }
-            } header: { Text(enrolled == true ? "再教几句（更准）" : "教它认识你") } footer: { Text("用吊坠的麦克风教，认得最准。多教几次、在不同地方教，会更稳。") }
+            } header: { Text("教它认识你") }
             if enrolled == true {
                 Section {
                     Button("试一下：说一句话，看认不认得") { sheet = .test }
                     Toggle("时间轴只看我说的", isOn: $onlyMe)
-                } footer: { Text("一句话里换了人说，会自动拆成两句。") }
+                }
                 Section { Button("忘掉我的声音", role: .destructive) { askForget = true } }
             }
-            Section {} footer: { Text("只保存你自己的声音特征，存在家里的电脑上。别人的声音特征不保存，所以它只分「我」和「别人」，不会去认别人是谁。") }
         }
         .navigationTitle("我的声音").navigationBarTitleDisplayMode(.inline)
         .task(id: link.active?.id) { await load() }               // 换了地址（或刚连上）就重新问一次
@@ -821,13 +853,5 @@ struct PickSheet: View {
                 dismiss()
             } catch { msg = String(localized: "没教成：\(error.localizedDescription)。") }
         }
-    }
-}
-
-/// 「传输和存储」下面那行字：单独看着 ChunkStore（它每秒都变，别让整个设置页跟着重画）
-struct PendingFooter: View {
-    @EnvironmentObject var store: ChunkStore
-    var body: some View {
-        Text((store.pendingMs > 0 ? String(localized: "手机里还有 \(dur(store.pendingMs)) 声音没传。") : "") + String(localized: "关着「用流量上传」时，出门先存在手机里，连上 Wi-Fi 再传。"))
     }
 }

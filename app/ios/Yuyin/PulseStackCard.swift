@@ -278,7 +278,7 @@ struct RhythmSheet: View {
                                             sub: [n.kind == "peak" ? String(localized: "压力最高") : n.kind == "focus" ? String(localized: "最长的专注") : String(localized: "聊得最多"), n.metric].compactMap { $0 }.joined(separator: " · "), chevron: true)
                                     }.buttonStyle(.plain)
                                 }
-                                ForEach(t.marks, id: \.self) { m in row(color: V5.accent, title: String(localized: "\(clock(m)) 我的标记"), sub: String(localized: "在「标记这一刻」里能看到当时在哪一段"), chevron: false) }
+                                ForEach(t.marks, id: \.self) { m in row(color: V5.accent, title: String(localized: "\(clock(m)) 我的标记"), sub: "", chevron: false) }
                             }.padding(.horizontal, 16).porcelain(22)
                         }
                     }
@@ -298,8 +298,6 @@ struct RhythmSheet: View {
                                 }
                                 Text(PulseStackCard.winLine(w) + String(localized: " · \(w.days) 天有数据")).font(.system(size: 11.5)).foregroundStyle(V5.sub).padding(.leading, 44).padding(.top, -6)
                             }
-                            Text("专注度 = 这个时段有心率的 10 分钟里，坐着、心率不比平时高 10 以上、自己说话不到 3 分钟的占多少。有心率的时间不到一半的天不算。")
-                                .font(.system(size: 11.5)).foregroundStyle(V5.faint).fixedSize(horizontal: false, vertical: true)
                         }.padding(16).porcelain(24)
                     }
                 }.padding(16)

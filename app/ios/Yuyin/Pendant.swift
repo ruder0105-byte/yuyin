@@ -374,7 +374,7 @@ extension Pendant: CBPeripheralDelegate {
             if let e = error as? CBATTError, e.code == .insufficientEncryption || e.code == .insufficientAuthentication {
                 refused += 1
                 if refused >= 2 { giveUp(p) } else {
-                    DispatchQueue.main.async { self.problem = String(localized: "\(p.name ?? String(localized: "这个吊坠")) 没配上对：可能是没点「配对」，或者它已经绑定了别的手机（要先在那台手机的余音里解除绑定）。") }
+            DispatchQueue.main.async { self.problem = String(localized: "\(p.name ?? String(localized: "这个吊坠")) 没配上对：可能是没点「配对」，或者它已经绑定了别的手机（要先在那台手机的 Cyber Ruder Plan 里解除绑定）。") }
                 }
             } else if error == nil, ch.isNotifying {
                 refused = 0; prevID = nil
@@ -395,8 +395,8 @@ extension Pendant: CBPeripheralDelegate {
         DispatchQueue.main.async {
             self.fw = nil; self.secure = nil
             self.problem = back != nil
-                ? String(localized: "\(n) 不认这台手机：它绑定的是别的手机（要先在那台手机的余音里解除绑定）。已换回你原来的吊坠。")
-                : String(localized: "\(n) 不认这台手机：它绑定的是别的手机（要先在那台手机的余音里解除绑定），或者你没点「配对」。已停止连它。")
+                ? String(localized: "\(n) 不认这台手机：它绑定的是别的手机（要先在那台手机的 Cyber Ruder Plan 里解除绑定）。已换回你原来的吊坠。")
+                : String(localized: "\(n) 不认这台手机：它绑定的是别的手机（要先在那台手机的 Cyber Ruder Plan 里解除绑定），或者你没点「配对」。已停止连它。")
         }
         note(String(localized: "\(n) 不认这台手机，不再连它"), bad: true)
         search()

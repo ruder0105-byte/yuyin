@@ -42,7 +42,7 @@ enum AppLanguage {
     static func closeToApply() {
         let c = UNMutableNotificationContent()
         let to = choice
-        c.body = to == "en" ? "Language changed. Tap here to reopen Yuyin." : to == "zh-Hans" ? "语言换好了，点这里重新打开余音。" : String(localized: "语言换好了，点这里重新打开余音。")
+        c.body = to == "en" ? "Language changed. Tap here to reopen Cyber Ruder Plan." : to == "zh-Hans" ? "语言换好了，点这里重新打开 Cyber Ruder Plan。" : String(localized: "语言换好了，点这里重新打开 Cyber Ruder Plan。")
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "lang-restart", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1.5, repeats: false)))
         UIApplication.shared.perform(#selector(NSXPCConnection.suspend))
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { exit(0) }

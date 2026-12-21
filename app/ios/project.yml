@@ -27,7 +27,9 @@ targets:
     info:
       path: Yuyin/Info.plist
       properties:
-        CFBundleDisplayName: 余音
+        # AltStore rejects non-ASCII CFBundleDisplayName values during re-signing.
+        # Keep the installed display name ASCII so the unsigned IPA can be signed on-device.
+        CFBundleDisplayName: Cyber Ruder Plan
         CFBundleShortVersionString: "0.18.0"
         CFBundleVersion: "45"
         UILaunchScreen: {}

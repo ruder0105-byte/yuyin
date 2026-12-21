@@ -275,22 +275,22 @@
         }
       }
     },
-    "%@ 不认这台手机：它绑定的是别的手机（要先在那台手机的余音里解除绑定）。已换回你原来的吊坠。": {
+    "%@ 不认这台手机：它绑定的是别的手机（要先在那台手机的 Cyber Ruder Plan 里解除绑定）。已换回你原来的吊坠。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ won’t accept this iPhone: it is paired with another phone (unpair it in Yuyin on that phone first). Switched back to your own pendant."
+            "value": "%@ won’t accept this iPhone: it is paired with another phone (unpair it in Cyber Ruder Plan on that phone first). Switched back to your own pendant."
           }
         }
       }
     },
-    "%@ 不认这台手机：它绑定的是别的手机（要先在那台手机的余音里解除绑定），或者你没点「配对」。已停止连它。": {
+    "%@ 不认这台手机：它绑定的是别的手机（要先在那台手机的 Cyber Ruder Plan 里解除绑定），或者你没点「配对」。已停止连它。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ won’t accept this iPhone: it is paired with another phone (unpair it in Yuyin on that phone first), or you didn’t tap Pair. Stopped connecting to it."
+            "value": "%@ won’t accept this iPhone: it is paired with another phone (unpair it in Cyber Ruder Plan on that phone first), or you didn’t tap Pair. Stopped connecting to it."
           }
         }
       }
@@ -345,12 +345,12 @@
         }
       }
     },
-    "%@ 没配上对：可能是没点「配对」，或者它已经绑定了别的手机（要先在那台手机的余音里解除绑定）。": {
+    "%@ 没配上对：可能是没点「配对」，或者它已经绑定了别的手机（要先在那台手机的 Cyber Ruder Plan 里解除绑定）。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ didn't pair: \"Pair\" may not have been tapped, or it's bound to another phone (unpair it in Yuyin on that phone first)."
+            "value": "%@ didn't pair: \"Pair\" may not have been tapped, or it's bound to another phone (unpair it in Cyber Ruder Plan on that phone first)."
           }
         }
       }
@@ -1357,12 +1357,12 @@
         }
       }
     },
-    "Apple Watch 的数据来自苹果健康，第一次会让你授权一次；在 iPhone 的「健康 → 共享 → App → 余音」可以逐项改。日历连标题一起传。": {
+    "Apple Watch 的数据来自苹果健康，第一次会让你授权一次；在 iPhone 的「健康 → 共享 → App → Cyber Ruder Plan」可以逐项改。日历连标题一起传。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Watch data comes from Apple Health, which asks for permission once. Change each item in Health → Sharing → Apps → Yuyin. Calendar events are sent with their titles."
+            "value": "Apple Watch data comes from Apple Health, which asks for permission once. Change each item in Health → Sharing → Apps → Cyber Ruder Plan. Calendar events are sent with their titles."
           }
         }
       }
@@ -1467,12 +1467,12 @@
         }
       }
     },
-    "Yuyin": {
+    "Cyber Ruder Plan": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yuyin"
+            "value": "Cyber Ruder Plan"
           }
         }
       }
@@ -1585,12 +1585,12 @@
         }
       }
     },
-    "iPhone 设置里关了余音的通知，点这里去打开": {
+    "iPhone 设置里关了 Cyber Ruder Plan 的通知，点这里去打开": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yuyin notifications are off in iPhone Settings. Tap to turn them on"
+            "value": "Cyber Ruder Plan notifications are off in iPhone Settings. Tap to turn them on"
           }
         }
       }
@@ -2637,37 +2637,27 @@
         }
       }
     },
-    "余音": {
+    "Cyber Ruder Plan DevKit 1": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yuyin"
+            "value": "Cyber Ruder Plan DevKit 1"
           }
         }
       }
     },
-    "余音 DevKit 1": {
+    "Cyber Ruder Plan Watch": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yuyin DevKit 1"
+            "value": "Cyber Ruder Plan Watch"
           }
         }
       }
     },
-    "余音 Watch": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yuyin Watch"
-          }
-        }
-      }
-    },
-    "余音全链路正常": {
+    "Cyber Ruder Plan 全链路正常": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -2677,12 +2667,12 @@
         }
       }
     },
-    "余音的通知是通的": {
+    "Cyber Ruder Plan 的通知是通的": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yuyin notifications work"
+            "value": "Cyber Ruder Plan notifications work"
           }
         }
       }
@@ -3519,12 +3509,12 @@
         }
       }
     },
-    "去 iPhone 设置 → 余音 → 蓝牙": {
+    "去 iPhone 设置 → Cyber Ruder Plan → 蓝牙": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Go to iPhone Settings → Yuyin → Bluetooth"
+            "value": "Go to iPhone Settings → Cyber Ruder Plan → Bluetooth"
           }
         }
       }
@@ -3983,12 +3973,12 @@
         }
       }
     },
-    "吊坠放在手机旁边，别关掉余音。中途断了也不会坏，再点一次就接着传。": {
+    "吊坠放在手机旁边，别关掉 Cyber Ruder Plan。中途断了也不会坏，再点一次就接着传。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep the pendant next to the iPhone and keep Yuyin open. An interrupted update does no harm: tap again to continue."
+            "value": "Keep the pendant next to the iPhone and keep Cyber Ruder Plan open. An interrupted update does no harm: tap again to continue."
           }
         }
       }
@@ -5983,12 +5973,12 @@
         }
       }
     },
-    "换了之后要重新打开余音才生效。日期和星期跟着界面语言走；家里的电脑写的内容（转写、总结）不变。": {
+    "换了之后要重新打开 Cyber Ruder Plan 才生效。日期和星期跟着界面语言走；家里的电脑写的内容（转写、总结）不变。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reopen Yuyin for the change to take effect. Dates follow the interface language; what your home computer writes (transcripts, summaries) stays as it is."
+            "value": "Reopen Cyber Ruder Plan for the change to take effect. Dates follow the interface language; what your home computer writes (transcripts, summaries) stays as it is."
           }
         }
       }
@@ -7062,7 +7052,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yuyin has no Bluetooth access."
+            "value": "Cyber Ruder Plan has no Bluetooth access."
           }
         }
       }
@@ -7439,12 +7429,12 @@
         }
       }
     },
-    "现在关掉余音，再点开一次。关着的时候不录。": {
+    "现在关掉 Cyber Ruder Plan，再点开一次。关着的时候不录。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Close Yuyin now, then open it again. It does not record while it is closed."
+            "value": "Close Cyber Ruder Plan now, then open it again. It does not record while it is closed."
           }
         }
       }
@@ -8477,12 +8467,12 @@
         }
       }
     },
-    "语言换好了，点这里重新打开余音。": {
+    "语言换好了，点这里重新打开 Cyber Ruder Plan。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Language changed. Tap here to reopen Yuyin."
+            "value": "Language changed. Tap here to reopen Cyber Ruder Plan."
           }
         }
       }
@@ -9208,7 +9198,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The pendant, watch and phone have no data for this stretch, so Yuyin won't guess. Fill it in, and next time there's no data at this place and time it will guess from your answer."
+            "value": "The pendant, watch and phone have no data for this stretch, so Cyber Ruder Plan won't guess. Fill it in, and next time there's no data at this place and time it will guess from your answer."
           }
         }
       }
@@ -9665,12 +9655,12 @@
         }
       }
     },
-    "重新打开余音后生效": {
+    "重新打开 Cyber Ruder Plan 后生效": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reopen Yuyin to apply"
+            "value": "Reopen Cyber Ruder Plan to apply"
           }
         }
       }
@@ -10039,6 +10029,316 @@
           "stringUnit": {
             "state": "translated",
             "value": "💬 From a chat"
+          }
+        }
+      }
+    },
+    "状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        }
+      }
+    },
+    "全部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        }
+      }
+    },
+    "全部功能": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All features"
+          }
+        }
+      }
+    },
+    "洞察与灵感": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insights & sparks"
+          }
+        }
+      }
+    },
+    "最新识别": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Latest transcripts"
+          }
+        }
+      }
+    },
+    "连接状态": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connections"
+          }
+        }
+      }
+    },
+    "电脑": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computer"
+          }
+        }
+      }
+    },
+    "已充满": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fully charged"
+          }
+        }
+      }
+    },
+    "未连接": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not connected"
+          }
+        }
+      }
+    },
+    "连接中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecting"
+          }
+        }
+      }
+    },
+    "读数异常": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unstable reading"
+          }
+        }
+      }
+    },
+    "上次": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last"
+          }
+        }
+      }
+    },
+    "生成中": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Generating"
+          }
+        }
+      }
+    },
+    "暂无总结": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No summaries yet"
+          }
+        }
+      }
+    },
+    "暂无识别": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transcripts yet"
+          }
+        }
+      }
+    },
+    "连接中断": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection lost"
+          }
+        }
+      }
+    },
+    "保存失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save failed"
+          }
+        }
+      }
+    },
+    "加载失败": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load failed"
+          }
+        }
+      }
+    },
+    "加载更早": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load earlier"
+          }
+        }
+      }
+    },
+    "重新加载": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload"
+          }
+        }
+      }
+    },
+    "收藏为灵感": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as inspiration"
+          }
+        }
+      }
+    },
+    "约 %lld 小时": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About %lld h"
+          }
+        }
+      }
+    },
+    "地址无响应": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No response"
+          }
+        }
+      }
+    },
+    "没有网络": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No network"
+          }
+        }
+      }
+    },
+    "已加密": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encrypted"
+          }
+        }
+      }
+    },
+    "没加密": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not encrypted"
+          }
+        }
+      }
+    },
+    "正在找附近的吊坠…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching for nearby pendants…"
+          }
+        }
+      }
+    },
+    "附近的吊坠": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nearby pendants"
+          }
+        }
+      }
+    },
+    "地址": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        }
+      }
+    },
+    "传输": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transfer"
+          }
+        }
+      }
+    },
+    "已标记": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marked"
           }
         }
       }

@@ -118,7 +118,7 @@ final class Notifier {
     func test() {
         ask()
         let c = UNMutableNotificationContent()
-        c.title = String(localized: "余音的通知是通的"); c.body = String(localized: "要紧的卡片和吊坠的红色问题会这样推给你。"); c.sound = .default
+        c.title = String(localized: "Cyber Ruder Plan 的通知是通的"); c.body = String(localized: "要紧的卡片和吊坠的红色问题会这样推给你。"); c.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "test", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)))
     }
 

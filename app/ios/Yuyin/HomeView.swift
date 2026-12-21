@@ -116,7 +116,7 @@ struct HomeView: View {
         switch pendant.link {
         case .scanning, .connecting: return Range(big: String(localized: "正在连接…"), bar: Double(pendant.lastBattery ?? 0) / 100, barColor: grey, line: last, dot: .yellow, state: String(localized: "在找吊坠"))
         case .bluetoothOff: return Range(big: String(localized: "蓝牙关着"), line: String(localized: "打开手机蓝牙后自动连上"), dot: Color(red: 1, green: 0.42, blue: 0.35), state: String(localized: "蓝牙关着"))
-        case .denied: return Range(big: String(localized: "没有蓝牙权限"), line: String(localized: "去 iPhone 设置 → 余音 → 蓝牙"), dot: Color(red: 1, green: 0.42, blue: 0.35), state: String(localized: "没权限"))
+        case .denied: return Range(big: String(localized: "没有蓝牙权限"), line: String(localized: "去 iPhone 设置 → Cyber Ruder Plan → 蓝牙"), dot: Color(red: 1, green: 0.42, blue: 0.35), state: String(localized: "没权限"))
         case .unsupported: return Range(big: String(localized: "没有蓝牙"), line: String(localized: "这台设备连不了吊坠"), state: String(localized: "不支持"))
         default: return Range(big: String(localized: "没连上"), bar: Double(pendant.lastBattery ?? 0) / 100, barColor: grey,
                               line: last + (pendant.lastSeen.map { " · " + String(localized: "\(Self.ago($0))断开") } ?? ""), dot: Color(red: 1, green: 0.42, blue: 0.35), state: String(localized: "已断开"))
@@ -128,7 +128,7 @@ struct HomeView: View {
         let bad = r.dot == Color(red: 1, green: 0.42, blue: 0.35) || r.dot == .red
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text("Yuyin").font(.custom("Georgia", size: 31)).tracking(0.6).shadow(color: Color(red: 0.06, green: 0.07, blue: 0.15).opacity(0.25), radius: 7, y: 2)
+                Text("Cyber Ruder Plan").font(.custom("Georgia", size: 29)).tracking(0.3).lineLimit(1).minimumScaleFactor(0.74).layoutPriority(1).shadow(color: Color(red: 0.06, green: 0.07, blue: 0.15).opacity(0.25), radius: 7, y: 2)
                 Spacer()
                 Button { sheet = .link } label: {
                     HStack(spacing: 6) {
@@ -516,7 +516,7 @@ struct LinkSheet: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(pendant.link == .connected ? "已连接" : pendant.link == .off ? "没连着" : "正在找吊坠…").font(.headline)
-                            Text(pendant.link == .connected ? "\(pendant.name) · \(pendant.rssi.map { "\($0) dBm" } ?? "")" : String(localized: "吊坠的开关开了吗？离手机近一点")).font(.footnote).foregroundStyle(.secondary)
+                            Text(pendant.link == .connected ? "\(pendant.name) · \(pendant.rssi.map { "\($0) dBm" } ?? "")" : "—").font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if pendant.link == .off { Button("连接") { pendant.connect() }.buttonStyle(.borderedProminent) }
@@ -528,7 +528,7 @@ struct LinkSheet: View {
                 }
                 if pendant.boundID == nil || (pendant.link != .connected && !pendant.nearby.filter { $0.id != pendant.boundID }.isEmpty) {
                     Section {
-                        if pendant.nearby.isEmpty { Text("正在找附近的吊坠…打开吊坠开关，放到手机旁边").foregroundStyle(.secondary) }
+                        if pendant.nearby.isEmpty { Text("正在找附近的吊坠…").foregroundStyle(.secondary) }
                         ForEach(pendant.nearby.filter { $0.id != pendant.boundID }.sorted { $0.rssi > $1.rssi }) { n in
                             Button { pendant.bind(n.id) } label: {
                                 HStack {
@@ -542,7 +542,7 @@ struct LinkSheet: View {
                                 }
                             }   // 0.18：绑定过的也能点。分不清它认的是别人的手机还是这台（有两个吊坠时换过去就换不回来）；不是这台的话吊坠会拒绝，上面那行提示会说明
                         }
-                    } header: { Text(pendant.boundID == nil ? "添加吊坠" : "附近还有这些吊坠 · 点一下换成它") } footer: { Text("第一次连会弹出「蓝牙配对请求」，点「配对」；只要配一次，以后靠近就自动连上。配对后这个吊坠只认你的手机。") }
+                    } header: { Text(pendant.boundID == nil ? "添加吊坠" : "附近的吊坠") }
                 }
                 Section("今天的记录") {
                     if pendant.events.isEmpty { Text("还没有记录").foregroundStyle(.secondary) }
@@ -562,10 +562,10 @@ struct LinkSheet: View {
                                 }
                             }
                         }.foregroundStyle(.primary)
-                        LabeledContent("加密", value: pendant.secure == true ? String(localized: "已加密 · 只认这台手机") : pendant.secure == false ? String(localized: "没加密（旧固件）") : "—")
+                        LabeledContent("加密", value: pendant.secure == true ? String(localized: "已加密") : pendant.secure == false ? String(localized: "没加密") : "—")
                         LabeledContent("声音格式", value: String(localized: "Opus · 16 kHz · 每秒 100 包"))
                         Button("解除绑定", role: .destructive) { confirmUnbind = true }
-                    } header: { Text("这个吊坠") } footer: { Text("解除绑定后吊坠会忘掉这台手机，可以给别人添加。解除时吊坠要开着、在手机旁边。") }
+                    } header: { Text("这个吊坠") }
                 }
             }.navigationTitle("蓝牙连接").navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $firmware) { FirmwareSheet() }
@@ -591,7 +591,7 @@ struct TransferSheet: View {
                     LabeledContent("心率", value: app.day.map { String(localized: "\($0.hr_n ?? 0) 条 · \(size(s["hr"] ?? 0))") } ?? "–")
                     LabeledContent("移动方式", value: app.day.map { String(localized: "\(($0.motion ?? []).count) 段 · \(size(s["motion"] ?? 0))") } ?? "–")
                     LabeledContent("合计") { Text(app.day?.sent_bytes.map { size($0) } ?? "–").bold() }
-                } header: { Text("今天传回家") } footer: { Text("声音、轨迹、心率各传各的，数字是家里的电脑今天实际收到的。") }
+                } header: { Text("今天传回家") }
                 Section {
                     LabeledContent("声音", value: store.pendingMs > 0 ? dur(store.pendingMs) : String(localized: "都传了"))
                     LabeledContent("轨迹", value: context.trackPending > 0 ? String(localized: "\(context.trackPending) 个点") : String(localized: "都传了"))
@@ -601,10 +601,10 @@ struct TransferSheet: View {
                     if let d = store.lastUpload { LabeledContent("上次传成功") { Text(d, style: .time) } }
                     Button(store.uploading ? "在传…" : "现在传") { store.kick(); context.flush() }.disabled(store.uploading || (store.pendingMs == 0 && context.trackPending == 0 && context.hrPending == 0 && context.motionPending == 0))
                     Button("删掉最近 10 分钟", role: .destructive) { store.deleteRecent() }
-                } header: { Text("手机里还没传的") } footer: { Text("都是先存在手机里，家里说收到了才删。") }
+                } header: { Text("手机里还没传的") }
                 Section {
                     LabeledContent("现在走", value: link.summary.0)
-                } header: { Text("家里的电脑") } footer: { Text("地址和钥匙在「设置 → 转录服务」里。") }
+                } header: { Text("家里的电脑") }
             }.navigationTitle("数据传输").navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -684,7 +684,6 @@ struct WatchPanel: View {
             head("bed.double.fill", .indigo, run?.guess == true ? String(localized: "昨晚睡眠 · 推算") : String(localized: "昨晚睡眠"), run.map { "\(clock($0.a)) – \(clock($0.b))" })
             if let r = run, r.guess == true {
                 Text("在床上约 \(r.asleep_min / 60) 小时 \(r.asleep_min % 60) 分").font(.system(size: 20, weight: .bold).monospacedDigit())
-                Text("没戴手表：按手机什么时候不动、充电、第一次走动推算的，比真睡着的长一点。戴着睡才有深睡和醒来次数。").font(T.caption).foregroundStyle(Color.sub)
             } else if let r = run {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("\(r.asleep_min / 60) 小时 \(r.asleep_min % 60) 分").font(.system(size: 20, weight: .bold).monospacedDigit())
@@ -695,7 +694,7 @@ struct WatchPanel: View {
             } else if ContextCollector.off("sleep") {
                 why(String(localized: "睡眠关着"), String(localized: "在 设置 → 数据来源 里打开。"))
             } else {
-                why(String(localized: "昨晚没记到睡眠"), String(localized: "戴着手表睡觉才有；早上手表同步到手机后出现。"))
+                why(String(localized: "昨晚没记到睡眠"), "")
             }
         }
     }

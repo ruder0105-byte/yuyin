@@ -78,13 +78,13 @@
         }
       }
     },
-    "余音产品": {
+    "Cyber Ruder Plan 产品": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yuyin product"
+            "value": "Cyber Ruder Plan product"
           }
         }
       }

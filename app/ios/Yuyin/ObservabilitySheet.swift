@@ -29,7 +29,7 @@ struct ObservabilityCard: View {
                     Image("PendantHero").resizable().scaledToFit().frame(width: 44, height: 44)
                         .background(LinearGradient(colors: [V5.accentSoft, V5.cardSoft], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 12))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(ok ? "余音全链路正常" : "家里的电脑连不上").font(.system(size: 16, weight: .bold)).foregroundStyle(V5.ink)
+                        Text(ok ? "Cyber Ruder Plan 全链路正常" : "家里的电脑连不上").font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(V5.ink)
                         HStack(spacing: 5) {
                             Circle().fill(ok ? V5.green : V5.amber).frame(width: 6, height: 6)
                             Text((watch.state == .paired ? "DevKit 1 · Watch · " : "DevKit 1 · ") + (DemoV5.on ? "12 ms" : link.summary.0)).lineLimit(1)
@@ -112,7 +112,7 @@ struct ObservabilitySheet: View {
             lane(String(localized: "日历"), nil, d.cal.map { [$0.a, $0.b] }, a, b, V5.amber, label: String(localized: "\(d.coverage.cal) 场"))
             HStack { Text(clock(a)); Spacer(); Text(clock(b)) }.font(.system(size: 10).monospacedDigit()).foregroundStyle(V5.faint).padding(.leading, L10n.zh ? 44 : 64)
             ForEach(d.gaps) { g in
-                Text(String(localized: "\(clock(g.a))–\(g.open == true ? String(localized: "现在") : clock(g.b)) 吊坠\(L10n.zh && g.why.hasPrefix("吊坠") ? String(g.why.dropFirst(2)) : g.why)，今日页这段如实留白。"))
+                Text(clock(g.a) + "–" + (g.open == true ? String(localized: "现在") : clock(g.b)) + " · " + (L10n.zh && g.why.hasPrefix("吊坠") ? String(g.why.dropFirst(2)) : g.why))
                     .font(.system(size: 12)).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true)
             }
         }.padding(15).porcelain(22)
@@ -157,7 +157,6 @@ struct ObservabilitySheet: View {
                     Text(r.1).font(.system(size: 11.5, weight: .bold).monospacedDigit()).foregroundStyle(V5.ink).frame(width: 104, alignment: .trailing).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
-            Text("降噪率 = 录到的声音里不是听得清的人声的部分（安静、杂音、视频、听不清的话），这些不进叙事。").font(.system(size: 11)).foregroundStyle(V5.faint).fixedSize(horizontal: false, vertical: true)
         }.padding(15).porcelain(22)
     }
 
@@ -165,11 +164,11 @@ struct ObservabilitySheet: View {
     private func rescue(_ d: Observability) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("48h 过滤打捞池（防 AI 误杀）").font(.system(size: 15, weight: .bold)).foregroundStyle(V5.ink)
+                Text("48 小时打捞池").font(.system(size: 15, weight: .bold)).foregroundStyle(V5.ink)
                 Spacer()
                 V5Chip(text: String(localized: "剩 \(d.rescue.filter { !rescued.contains($0.id) }.count) 条"), color: V5.xray, bg: V5.xraySoft)
             }
-            if d.rescue.isEmpty { Text("这 48 小时 AI 没有拿不准而滤掉的想法。").font(.system(size: 12.5)).foregroundStyle(V5.faint) }
+            if d.rescue.isEmpty { Text("—").font(.system(size: 12.5)).foregroundStyle(V5.faint) }
             ForEach(d.rescue) { r in
                 RescueRow(r: r, done: rescued.contains(r.id)) {
                     Task {
@@ -198,7 +197,6 @@ struct FocusRulesView: View {
     @State private var err: String?
     @State private var newTopic = ""
     @AppStorage("xrayMode") private var xray = false
-    @AppStorage("todayFocusOnly") private var focusOnly = true
     var body: some View {
         List {
             if let p {
@@ -211,7 +209,7 @@ struct FocusRulesView: View {
                         Button("加") { var q = p; q.topics.append(.init(label: newTopic.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#")), on: true)); newTopic = ""; save(q) }
                             .disabled(newTopic.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                } header: { Text("长期关注的主题") } footer: { Text("AI 挑灵感时按这几个主题归类；左滑删掉。") }
+            } header: { Text("长期关注的主题") }
                 Section {
                     Picker("洞察最多几条", selection: Binding(get: { p.insight_cap }, set: { v in var q = p; q.insight_cap = v; save(q) })) {
                         ForEach(1...3, id: \.self) { Text("\($0) 条").tag($0) }
@@ -220,11 +218,10 @@ struct FocusRulesView: View {
                         Text("24 小时").tag(24); Text("48 小时").tag(48); Text("72 小时").tag(72)
                     }
                     Toggle("滤掉视频和播客的声音", isOn: Binding(get: { p.filter_media }, set: { v in var q = p; q.filter_media = v; save(q) }))
-                } header: { Text("防膨胀阀门") } footer: { Text("总结页的洞察不分日周月，AI 自己挑，最多这么多条；灵感没收藏的到时间自动清走，收藏的一直留着。外放的视频、播客里的话不会当成你的想法。") }
+            } header: { Text("洞察与灵感") }
                 Section {
-                    Toggle("今日页默认只看重点", isOn: Binding(get: { p.today_focus_only }, set: { v in var q = p; q.today_focus_only = v; focusOnly = v; save(q) }))
                     Toggle("默认打开 X-Ray 透视", isOn: Binding(get: { p.default_xray }, set: { v in var q = p; q.default_xray = v; xray = v; save(q) }))
-                } header: { Text("显示") } footer: { Text("只看重点：路上和很短的段折成一行。X-Ray：每段多显示覆盖和依据，今日页和总结页右上角也能随时切。") }
+            } header: { Text("显示") }
             } else {
                 Text(err ?? String(localized: "在取…")).foregroundStyle(err == nil ? Color.secondary : Color.orange)
             }

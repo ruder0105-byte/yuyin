@@ -24,10 +24,9 @@ struct RootView: View {
     @State private var notice: String?
     var body: some View {
         TabView(selection: $app.tab) {
-            HomeView().tabItem { Label("设备", systemImage: "dot.radiowaves.left.and.right") }.tag(0)
-            RecordView().tabItem { Label("今日", systemImage: "text.line.first.and.arrowtriangle.forward") }.tag(1)
-            SummaryV5View().tabItem { Label("总结", systemImage: "sparkles") }.tag(2)
-            SettingsView().tabItem { Label("设置", systemImage: "gearshape") }.tag(3)
+            StatusHomeView().tabItem { Label("状态", systemImage: "waveform") }.tag(0)
+            SummaryTimelineView().tabItem { Label("总结", systemImage: "list.bullet") }.tag(1)
+            SettingsView().tabItem { Label("全部", systemImage: "square.grid.2x2") }.tag(2)
         }
         .onAppear {
             link.onChange = { [store = app.store, context = app.context] in store.kick(); context.flush() }
@@ -36,11 +35,11 @@ struct RootView: View {
                 Task { await Notifier.shared.askAsync(); await app.context.askNew() }
             }
             let args = ProcessInfo.processInfo.arguments           // 调试用：-pair <配对链接>，和点链接是一回事
-            if args.contains("-tour") { Task { for t in [1, 2, 3, 0] { try? await Task.sleep(nanoseconds: 3_400_000_000); withAnimation { app.tab = t } } } }   // 录演示用：每 3.4 秒换一栏，最后回到第一栏
-            if let i = args.firstIndex(of: "-pair"), i + 1 < args.count { Task { notice = await link.pair(link: args[i + 1]); app.tab = 3 } }
+            if args.contains("-tour") { Task { for t in [1, 2, 0] { try? await Task.sleep(nanoseconds: 3_400_000_000); withAnimation { app.tab = t } } } }   // 录演示用：每 3.4 秒换一栏，最后回到第一栏
+            if let i = args.firstIndex(of: "-pair"), i + 1 < args.count { Task { notice = await link.pair(link: args[i + 1]); app.tab = 2 } }
         }
         .onOpenURL { url in                                   // 点了配对链接：yuyin://pair?u=…&c=…
-            Task { notice = await link.pair(link: url.absoluteString); app.tab = 3 }
+            Task { notice = await link.pair(link: url.absoluteString); app.tab = 2 }
         }
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) { Button("好") {} }
     }

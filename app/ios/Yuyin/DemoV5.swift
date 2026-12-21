@@ -144,18 +144,18 @@ enum DemoV5 {
     ]
 
     static let sparks: [[String: Any]] = [
-        ["id": 11, "created_ms": nowMs() - 6 * 3_600_000, "t_ms": at(10, 18), "dur_ms": 11000, "who": "me", "source": "solo", "place": t("科技园工位", "Desk at the office"), "topic": "余音产品",
+        ["id": 11, "created_ms": nowMs() - 6 * 3_600_000, "t_ms": at(10, 18), "dur_ms": 11000, "who": "me", "source": "solo", "place": t("科技园工位", "Desk at the office"), "topic": "Cyber Ruder Plan 产品",
          "title": t("用「X-Ray 透视开关」拆开极简和全量可观测", "An “X-Ray toggle” to separate minimal from fully observable"), "quote": t("主界面不用放一堆开关，做一个像透视镜一样的切换，想查证据一键透视。", "The main screen doesn't need a pile of switches. Make one toggle that works like an X-ray: one tap when you want the evidence."), "conf": 0.94, "status": "recent", "saved": true, "origin": "auto", "when": t("今天 10:18", "Today 10:18")],
-        ["id": 12, "created_ms": nowMs() - 8 * 3_600_000, "t_ms": at(12, 32), "dur_ms": 14000, "who": "me", "source": "chat", "place": t("咖啡馆", "Café"), "topic": "余音产品",
+        ["id": 12, "created_ms": nowMs() - 8 * 3_600_000, "t_ms": at(12, 32), "dur_ms": 14000, "who": "me", "source": "chat", "place": t("咖啡馆", "Café"), "topic": "Cyber Ruder Plan 产品",
          "title": t("未收藏的灵感 48 小时自动清理，收藏才进长期库", "Unsaved sparks clear after 48 hours; only saved ones go to the library"), "quote": t("如果 AI 每天丢进 20 条灵感又全留着，一周就成垃圾山了；留 2 天让人随手淘金刚好。", "If the AI drops in 20 sparks a day and keeps them all, it's a landfill within a week. Two days is just right for picking out the gold."), "conf": 0.92, "status": "recent", "saved": false, "origin": "auto", "left_h": 40.0, "when": t("今天 12:32", "Today 12:32")],
         ["id": 13, "created_ms": nowMs() - 2 * 3_600_000, "t_ms": at(18, 58), "dur_ms": 9000, "who": "me", "source": "solo", "place": t("沿江散步", "Riverside walk"), "topic": "内容选题",
          "title": t("视频钩子：左右对比「满屏仪表盘」和「只讲结论的 AI」", "Video hook: side by side, a “wall of dashboards” and an “AI that only gives conclusions”"), "quote": t("下期视频直接左右放两套界面，观众 3 秒就懂为什么 AI 软件越用越累。", "Next video, just put the two interfaces side by side. In 3 seconds people get why AI apps wear you out."), "conf": 0.95, "status": "recent", "saved": false, "origin": "auto", "left_h": 46.0, "when": t("今天 18:58", "Today 18:58")],
-        ["id": 14, "created_ms": nowMs() - 40 * 3_600_000, "t_ms": at(18, 45) - 86_400_000, "dur_ms": 12000, "who": "me", "source": "chat", "place": t("书房", "Study"), "topic": "余音产品",
+        ["id": 14, "created_ms": nowMs() - 40 * 3_600_000, "t_ms": at(18, 45) - 86_400_000, "dur_ms": 12000, "who": "me", "source": "chat", "place": t("书房", "Study"), "topic": "Cyber Ruder Plan 产品",
          "title": t("给 AI 过滤层加一个隐藏的打捞池", "Give the AI filter a hidden rescue pool"), "quote": t("平时不要给我看被滤掉的废话，但我要知道它有个池子随时能翻。", "Don't show me the filtered-out noise day to day, but I want to know there's a pool I can dig through any time."), "conf": 0.88, "status": "recent", "saved": false, "origin": "auto", "left_h": 8.0, "when": t("昨天 18:45", "Yesterday 18:45")],
     ]
 
     static let rescue: [[String: Any]] = [
-        ["id": 21, "created_ms": nowMs() - 5 * 3_600_000, "t_ms": at(14, 22), "who": "me", "source": "solo", "topic": "余音产品", "title": t("充电底座加个磁吸指示灯", "A magnetic status light on the charging dock"),
+        ["id": 21, "created_ms": nowMs() - 5 * 3_600_000, "t_ms": at(14, 22), "who": "me", "source": "solo", "topic": "Cyber Ruder Plan 产品", "title": t("充电底座加个磁吸指示灯", "A magnetic status light on the charging dock"),
          "quote": t("其实可以在吊坠充电底座上加个磁吸指示灯，一放上去就知道今天同步完了。", "Actually, the charging dock could have a little magnetic light, so the moment you drop the pendant on it you know today's sync is done."), "conf": 0.58, "status": "filtered", "saved": false, "origin": "auto", "left_h": 43.0, "when": t("今天 14:22", "Today 14:22")],
         ["id": 22, "created_ms": nowMs() - 9 * 3_600_000, "t_ms": at(11, 8), "who": "me", "source": "solo", "topic": "内容选题", "title": t("视频别先讲参数，直接放一天", "Skip the specs in the video; show a whole day"),
          "quote": t("下次拍视频别先讲技术参数，直接放我带着它走一天、最后生成 3 条洞察的画面。", "Next time don't open with technical specs. Just show me wearing it for a day and the 3 insights it ends with."), "conf": 0.52, "status": "filtered", "saved": false, "origin": "auto", "left_h": 39.0, "when": t("今天 11:08", "Today 11:08")],
@@ -164,7 +164,7 @@ enum DemoV5 {
     ]
 
     static let focus: [String: Any] = [
-        "topics": [["label": "余音产品", "on": true], ["label": "内容选题", "on": true], ["label": "生活思考", "on": true], ["label": "健康与体态", "on": false], ["label": "独立开发", "on": false]],
+        "topics": [["label": "Cyber Ruder Plan 产品", "on": true], ["label": "内容选题", "on": true], ["label": "生活思考", "on": true], ["label": "健康与体态", "on": false], ["label": "独立开发", "on": false]],
         "insight_cap": 3, "spark_ttl_h": 48, "filter_media": true, "today_focus_only": false, "default_xray": false]
 
     private static func observability() -> [String: Any] {

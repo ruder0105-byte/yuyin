@@ -20,7 +20,6 @@ struct AskAISheet: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if turns.isEmpty {
-                            Text("从你近 30 天说过的话里找答案，带原话和时间。").font(.system(size: 13.5)).foregroundStyle(V5.sub)
                             ForEach(Self.presets, id: \.self) { p in
                                 Button { send(p) } label: {
                                     HStack { Text(p).font(.system(size: 14, weight: .medium)).foregroundStyle(V5.ink).multilineTextAlignment(.leading); Spacer(); Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).foregroundStyle(V5.accent) }
@@ -69,7 +68,7 @@ struct AskAISheet: View {
             } else if let e = v.err {
                 Text(e).font(.system(size: 13.5)).foregroundStyle(V5.amber)
             } else {
-                HStack(spacing: 8) { ProgressView(); Text("在翻你的记录…").font(.system(size: 13.5)).foregroundStyle(V5.sub) }.padding(.vertical, 6)
+                HStack(spacing: 8) { ProgressView(); Text("生成中").font(.system(size: 13.5)).foregroundStyle(V5.sub) }.padding(.vertical, 6)
             }
         }
     }

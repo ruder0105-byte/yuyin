@@ -8,7 +8,7 @@ enum Hardware: String, CaseIterable, Identifiable {
     case pendant, watch
     var id: String { rawValue }
     var name: String { self == .pendant ? String(localized: "吊坠 DevKit 1") : "Apple Watch" }
-    var title: String { self == .pendant ? String(localized: "余音 DevKit 1") : String(localized: "余音 Watch") }          // 首页左上的大字
+    var title: String { self == .pendant ? String(localized: "Cyber Ruder Plan DevKit 1") : String(localized: "Cyber Ruder Plan Watch") }          // 首页左上的大字
     var icon: String { self == .pendant ? "dot.radiowaves.left.and.right" : "applewatch" }
     var records: Bool { self == .pendant }                                           // 现在能不能录音
     /// 首页显示哪个硬件（设置 → 硬件 里选，或在首页右上角切）。
@@ -153,7 +153,7 @@ enum WatchScene {
                 (s as NSString).draw(at: CGPoint(x: right ? size.width - w - x : x, y: y), withAttributes: a)
             }
             let f = DateFormatter(); f.dateFormat = "H:mm"
-            text(String(localized: "余音"), rounded(44, .semibold), blue, x: 34, y: 36)
+            text(String(localized: "Cyber Ruder Plan"), rounded(28, .semibold), blue, x: 34, y: 44)
             text(f.string(from: Date()), rounded(44, .medium), .white, x: 34, y: 36, right: true)
 
             // 声波：一排圆头的竖条，从青到蓝
@@ -361,7 +361,7 @@ struct HardwareView: View {
                 hop("1", "硬件", "吊坠 · 蓝牙", pendantText.0, pendantText.1)
                 hop("2", "手机", "先存下来，10 秒一包", store.uploading ? String(localized: "在传…") : store.pendingMs > 0 ? String(localized: "还有 \(dur(store.pendingMs)) 没传") : String(localized: "都传了"), store.pendingMs > 0 && !store.uploading ? .orange : .green)
                 hop("3", "家里的电脑", "收到后转成文字", link.summary.0, [Color.green, .orange, .red][link.summary.1])
-            } header: { Text("声音怎么走") } footer: { Text("硬件收声音，手机存着并传回家，家里的电脑转成文字。哪一段断了，前一段先替它存着。") }
+            } header: { Text("传输") }
 
             Section {
                 ForEach(Hardware.allCases) { h in
@@ -375,14 +375,14 @@ struct HardwareView: View {
                                         .padding(.horizontal, 6).padding(.vertical, 1)
                                         .background((h.records ? Color.green : Color.orange).opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                                 }
-                                Text(h == .pendant ? pendantText.0 : watch.text + String(localized: "。录音适配还没做")).font(.footnote).foregroundStyle(Color.secondary)
+                                Text(h == .pendant ? pendantText.0 : watch.text).font(.footnote).foregroundStyle(Color.secondary)
                             }
                             Spacer()
                             if shown == h.rawValue { Image(systemName: "checkmark").fontWeight(.semibold) }
                         }
                     }
                 }
-            } header: { Text("硬件") } footer: { Text("打勾的那个显示在首页。现在只有吊坠能录音；选了 Apple Watch，吊坠照常录、照常传。") }
+            } header: { Text("硬件") }
         }
         .navigationTitle("硬件").navigationBarTitleDisplayMode(.inline)
         .onAppear { watch.start() }
