@@ -112,10 +112,15 @@ struct ObservabilitySheet: View {
             lane(String(localized: "日历"), nil, d.cal.map { [$0.a, $0.b] }, a, b, V5.amber, label: String(localized: "\(d.coverage.cal) 场"))
             HStack { Text(clock(a)); Spacer(); Text(clock(b)) }.font(.system(size: 10).monospacedDigit()).foregroundStyle(V5.faint).padding(.leading, L10n.zh ? 44 : 64)
             ForEach(d.gaps) { g in
-                Text(clock(g.a) + "–" + (g.open == true ? String(localized: "现在") : clock(g.b)) + " · " + (L10n.zh && g.why.hasPrefix("吊坠") ? String(g.why.dropFirst(2)) : g.why))
+                Text(gapLine(g))
                     .font(.system(size: 12)).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true)
             }
         }.padding(15).porcelain(22)
+    }
+    private func gapLine(_ g: DayGap) -> String {
+        let range = clock(g.a) + "–" + (g.open == true ? String(localized: "现在") : clock(g.b))
+        let why = L10n.zh && g.why.hasPrefix("吊坠") ? String(g.why.dropFirst(2)) : g.why
+        return range + " · " + why
     }
     private func lane(_ name: String, _ pct: Int?, _ runs: [[Int]], _ a: Int, _ b: Int, _ c: Color, label: String? = nil) -> some View {
         HStack(spacing: 8) {
