@@ -59,3 +59,45 @@ targets:
         SWIFT_EMIT_LOC_STRINGS: YES
         CODE_SIGN_ENTITLEMENTS: $(YUYIN_ENTITLEMENTS)   # Yuyin.entitlements (HealthKit) or Yuyin-NoHealth.entitlements, set by configure.sh
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+  YuyinUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - YuyinUITests
+    dependencies:
+      - target: Yuyin
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yuyin.pendant.unsigned.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Yuyin
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  Yuyin:
+    build:
+      targets:
+        Yuyin: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - YuyinUITests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+  YuyinSmoke:
+    build:
+      targets:
+        Yuyin: all
+        YuyinUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - YuyinUITests

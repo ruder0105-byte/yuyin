@@ -113,6 +113,21 @@ jobs:
           xcrun simctl spawn "$SIM_UDID" log show --style compact --last 2m --predicate 'process == "Yuyin"' > artifacts/simulator/app.log 2>&1 || true
           ls -lh artifacts/simulator
 
+      - name: Run UI interaction smoke tests
+        env:
+          SIM_UDID: ${{ steps.sim.outputs.udid }}
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Yuyin.xcodeproj \
+            -scheme YuyinSmoke \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/YuyinSmokeDerivedData" \
+            -resultBundlePath "$RUNNER_TEMP/YuyinSmoke.xcresult" \
+            | tee "$RUNNER_TEMP/yuyin-ui-test.log"
+
       - name: Upload simulator screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -121,5 +136,6 @@ jobs:
           path: |
             artifacts/simulator
             ${{ runner.temp }}/yuyin-simulator-xcodebuild.log
+            ${{ runner.temp }}/yuyin-ui-test.log
           if-no-files-found: warn
           retention-days: 7
