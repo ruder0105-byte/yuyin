@@ -100,16 +100,22 @@ jobs:
           xcrun simctl terminate "$SIM_UDID" com.yuyin.pendant.unsigned || true
           sleep 1
           shoot() {
-            local tab="$1" file="$2"
+            local tab="$1" file="$2" wait="${3:-3}"
             xcrun simctl terminate "$SIM_UDID" com.yuyin.pendant.unsigned || true
             xcrun simctl launch "$SIM_UDID" com.yuyin.pendant.unsigned -demo -shot -tab "$tab"
-            sleep 3
+            sleep "$wait"
             xcrun simctl io "$SIM_UDID" screenshot "artifacts/simulator/$file"
           }
           shoot 0 01-status.png
           shoot 1 02-summary.png
           shoot 2 03-all.png
           shoot 0 04-back-to-status.png
+          # Dark appearance uses the same demo flow; allow WebGL the same time it gets on first launch.
+          xcrun simctl ui "$SIM_UDID" appearance dark
+          sleep 1
+          shoot 0 05-status-dark.png 8
+          shoot 1 06-summary-dark.png 3
+          xcrun simctl ui "$SIM_UDID" appearance light
           xcrun simctl spawn "$SIM_UDID" log show --style compact --last 2m --predicate 'process == "Yuyin"' > artifacts/simulator/app.log 2>&1 || true
           ls -lh artifacts/simulator
 

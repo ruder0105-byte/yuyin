@@ -1,4 +1,4 @@
-name: Yuyin
+﻿name: Yuyin
 options:
   bundleIdPrefix: com.example
   developmentLanguage: zh-Hans
@@ -30,8 +30,8 @@ targets:
         # AltStore rejects non-ASCII CFBundleDisplayName values during re-signing.
         # Keep the installed display name ASCII so the unsigned IPA can be signed on-device.
         CFBundleDisplayName: Cyber Ruder Plan
-        CFBundleShortVersionString: "0.19.0"
-        CFBundleVersion: "47"
+        CFBundleShortVersionString: "0.20.0"
+        CFBundleVersion: "48"
         UILaunchScreen: {}
         CFBundleURLTypes:
           - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
@@ -101,3 +101,4 @@ schemes:
       config: Debug
       targets:
         - YuyinUITests
+

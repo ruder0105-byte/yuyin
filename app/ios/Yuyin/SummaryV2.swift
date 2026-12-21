@@ -244,6 +244,7 @@ final class CrpSummaryV2Model: ObservableObject {
 
 struct CrpSummaryCalendarV2: View {
     @EnvironmentObject var app: AppModel
+    @Environment(\.colorScheme) private var scheme
     @StateObject private var m = CrpSummaryV2Model()
     @State private var showEditor = false
 
@@ -440,7 +441,7 @@ struct CrpSummaryCalendarV2: View {
                     }.padding(.bottom, 4)
                 }
                 if let tip = ai.tip, !tip.isEmpty {
-                    Divider().overlay(V5.accent.opacity(0.14)).padding(.top, 4).padding(.bottom, 8)
+                    Divider().overlay(V5.accent.opacity(scheme == .dark ? 0.30 : 0.14)).padding(.top, 4).padding(.bottom, 8)
                     Text(tip).font(.system(size: 12, weight: .semibold)).foregroundStyle(V5.accent)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -455,11 +456,14 @@ struct CrpSummaryCalendarV2: View {
         .padding(.horizontal, 15).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            LinearGradient(colors: [Color.white, V5.accentSoft], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 22)
+            LinearGradient(colors: [V5.dyn(0xFFFFFF, 0x1A1E2D), V5.dyn(0xF2F2FF, 0x20243A)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(V5.accent.opacity(0.22), lineWidth: 0.7))
-        .shadow(color: Color(red: 0.06, green: 0.1, blue: 0.2).opacity(0.06), radius: 10, y: 4)
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .stroke(V5.accent.opacity(scheme == .dark ? 0.28 : 0.22), lineWidth: 0.7))
+        .shadow(color: scheme == .dark ? .black.opacity(0.34) : V5.shadow.opacity(0.07),
+                radius: 12, y: scheme == .dark ? 6 : 4)
     }
 
     @ViewBuilder private var segments: some View {

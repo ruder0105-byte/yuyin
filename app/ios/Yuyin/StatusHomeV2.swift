@@ -4,6 +4,33 @@ import SwiftUI
 // 顶部的 3D 吊坠沿用原来的 PendantWeb（WKWebView / WebGL，模型和动画都在 App 包里）。
 // 最新识别支持「只看我」、改字、改说话人、软隐藏和撤销。
 
+private struct CrpHeroPullKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// 靛蓝暮色 / 晨雾：明暗两套完整色标，最后都落到 V5.bg，避免经过亮带再掉黑。
+private enum CrpHeroPalette {
+    static func top(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(uiColor: UIColor(hex: 0x0D1224)) : Color(uiColor: UIColor(hex: 0x1A2038))
+    }
+
+    static func glow(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(uiColor: UIColor(hex: 0x8791E0)).opacity(0.22)
+                        : Color(red: 0.62, green: 0.65, blue: 0.95).opacity(0.30)
+    }
+
+    static func stops(_ scheme: ColorScheme) -> [Gradient.Stop] {
+        let values: [(CGFloat, UInt32)] = scheme == .dark
+            ? [(0.00, 0x0D1224), (0.18, 0x131A31), (0.36, 0x1D2745), (0.52, 0x253057),
+               (0.65, 0x2B365F), (0.76, 0x252E51), (0.86, 0x1A213A), (0.94, 0x111522)]
+            : [(0.00, 0x1A2038), (0.18, 0x29314F), (0.36, 0x4C547E), (0.52, 0x7179A2),
+               (0.66, 0x9298BA), (0.78, 0xB0B5D0), (0.88, 0xCED1E2), (0.95, 0xE2E4EF)]
+        let base: [(CGFloat, Color)] = values.map { ($0.0, Color(uiColor: UIColor(hex: $0.1))) }
+        return base.map { Gradient.Stop(color: $0.1, location: $0.0) } + [.init(color: V5.bg, location: 1.0)]
+    }
+}
+
 @MainActor
 final class CrpFeedV2Model: ObservableObject {
     @Published private(set) var lines: [Line] = []
@@ -199,10 +226,17 @@ struct CrpStatusHomeV2: View {
     @State private var editingLine: Line?
     @State private var undoLine: Line?
     @State private var undoing = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var topPull: CGFloat = 0
 
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: CrpHeroPullKey.self, value: proxy.frame(in: .named("crpScroll")).minY)
+                }
+                .frame(height: 0)
                 hero
                 VStack(alignment: .leading, spacing: 18) {
                     connections
@@ -213,7 +247,21 @@ struct CrpStatusHomeV2: View {
                 .padding(.bottom, 30)
             }
         }
-        .background(V5Background())
+        .coordinateSpace(name: "crpScroll")
+        .background {
+            ZStack(alignment: .top) {
+                V5Background()
+                if topPull > 0.5 {
+                    CrpHeroPalette.top(scheme)
+                        .frame(height: topPull + 0.5)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .onPreferenceChange(CrpHeroPullKey.self) { value in
+            let next = max(0, value)
+            if abs(next - topPull) > 0.5 { topPull = next }
+        }
         .ignoresSafeArea(edges: .top)
         .refreshable {
             await app.refreshToday()
@@ -272,19 +320,12 @@ struct CrpStatusHomeV2: View {
 
     private var hero: some View {
         ZStack(alignment: .top) {
-            LinearGradient(stops: [
-                .init(color: Color(red: 0.106, green: 0.129, blue: 0.231), location: 0),
-                .init(color: Color(red: 0.216, green: 0.242, blue: 0.388), location: 0.24),
-                .init(color: Color(red: 0.38, green: 0.41, blue: 0.56), location: 0.48),
-                .init(color: Color(red: 0.61, green: 0.63, blue: 0.75), location: 0.67),
-                .init(color: Color(red: 0.84, green: 0.85, blue: 0.92), location: 0.84),
-                .init(color: V5.bg, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-            RadialGradient(colors: [Color(red: 0.62, green: 0.65, blue: 0.95).opacity(0.30), .clear],
+            LinearGradient(stops: CrpHeroPalette.stops(scheme), startPoint: .top, endPoint: .bottom)
+            RadialGradient(colors: [CrpHeroPalette.glow(scheme), .clear],
                            center: UnitPoint(x: 0.5, y: 0.58), startRadius: 0, endRadius: 230)
                 .allowsHitTesting(false)
 
-            PendantWeb(state: Config.demo ? "on" : pendant.link == .connected ? (pendant.paused ? "paused" : "on") : "off",
+            PendantWeb(state: reduceMotion ? "paused" : Config.demo ? "on" : pendant.link == .connected ? (pendant.paused ? "paused" : "on") : "off",
                        finish: finish, active: app.tab == 0)
                 .frame(width: 310, height: 235)
                 .padding(.top, 60)
