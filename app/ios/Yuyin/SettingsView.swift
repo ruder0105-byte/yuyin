@@ -40,14 +40,20 @@ struct SettingsView: View {
         NavigationStack(path: $path) {
             List {
                 Section {
+                    Text("全部")
+                        .font(CrpStyle.pageTitle)
+                        .foregroundStyle(V5.ink)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 18, bottom: 2, trailing: 18))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     ObservabilityCard(m: obs) { showObs = true }
                         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
                 Section("全部功能") {
-                    Button { hub = .center } label: { SettingRow(icon: "slider.horizontal.3", color: V5.accent, title: "设备中心") }
-                    Button { hub = .rhythm } label: { SettingRow(icon: "waveform.path.ecg", color: V5.green, title: "节律") }
-                    Button { marked = true; markNow() } label: { SettingRow(icon: "bookmark.fill", color: V5.blue, title: "标记这一刻", value: marked ? String(localized: "已标记") : "") }
-                    Button { hub = .insights } label: { SettingRow(icon: "sparkles", color: V5.purple, title: "洞察与灵感") }
+                    Button { hub = .center } label: { SettingRow(icon: "slider.horizontal.3", color: V5.accent, title: "设备中心", chevron: true) }
+                    Button { hub = .rhythm } label: { SettingRow(icon: "waveform.path.ecg", color: V5.green, title: "节律", chevron: true) }
+                    Button { marked = true; markNow() } label: { SettingRow(icon: "bookmark.fill", color: V5.blue, title: "标记这一刻", value: marked ? String(localized: "已标记") : "", chevron: true) }
+                    Button { hub = .insights } label: { SettingRow(icon: "sparkles", color: V5.purple, title: "洞察与灵感", chevron: true) }
                 }.listRowBackground(V5.card)
                 Section("专注与 AI") {
                     NavigationLink(value: "ai") { SettingRow(icon: "sparkles", color: V5.accent, title: "AI 与专注规则", value: String(localized: "≤3 条 · 48h")) }
@@ -82,7 +88,8 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(V5Background())
-            .navigationTitle("全部")
+            .navigationTitle("全部").navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { p in
                 Group {
                     switch p {
@@ -97,7 +104,7 @@ struct SettingsView: View {
                     case "lang": LanguageView()
                     default: AboutView()
                     }
-                }.scrollContentBackground(.hidden).background(V5Background())
+                }.scrollContentBackground(.hidden).background(V5Background()).toolbar(.visible, for: .navigationBar)
             }
             .sheet(isPresented: $showObs) { ObservabilitySheet(m: obs).presentationDetents([.large]) }
             .sheet(item: $hub) { h in
@@ -367,6 +374,7 @@ struct SettingRow: View {
     let icon: String, color: Color, title: LocalizedStringKey
     var value = ""
     var dot: Color?
+    var chevron = false
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
@@ -375,7 +383,9 @@ struct SettingRow: View {
             Spacer(minLength: 4)
             if let dot { Circle().fill(dot).frame(width: 8, height: 8) }
             Text(value).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            if chevron { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(V5.faint) }
         }
+        .foregroundStyle(V5.ink)
     }
 }
 
