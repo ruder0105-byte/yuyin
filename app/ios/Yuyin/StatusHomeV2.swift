@@ -68,7 +68,8 @@ final class CrpFeedV2Model: ObservableObject {
         }
         do {
             let now = nowMs()
-            let raw = try await Server.recentLines(from: now - 7 * 86_400_000, to: now + 60_000, minDur: 0, limit: 80)
+            // 真实数据里「我」只占一小部分；多取一些，选中「只看我」后才不会只剩一两条。
+            let raw = try await Server.recentLines(from: now - 7 * 86_400_000, to: now + 60_000, minDur: 0, limit: 200)
             lines = raw.filter { $0.hide != true && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             error = nil
         } catch {
@@ -118,12 +119,12 @@ final class CrpFeedV2Model: ObservableObject {
     }
 
     /// 修改文字 / 说话人。返回是否成功；成功后会重新拉取最新识别，让排序、说话人筛选跟着更新。
-    func edit(_ line: Line, text: String, who: String?) async -> Bool {
+    func edit(_ line: Line, text: String, who: String?, whoChanged: Bool) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { error = String(localized: "文字不能为空"); return false }
         if demo {
             demoText[line.id] = trimmed
-            demoWho[line.id] = who ?? ""
+            if whoChanged { demoWho[line.id] = who ?? "" }
             await load()
             error = nil
             return true
@@ -131,7 +132,7 @@ final class CrpFeedV2Model: ObservableObject {
         do {
             struct OK: Decodable { let ok: Bool? }
             var body: [String: Any] = ["text": trimmed]
-            body["who"] = who ?? NSNull()
+            if whoChanged { body["who"] = who ?? NSNull() }
             _ = try await V5API.send("/v1/utt/\(line.id)", json: body, as: OK.self)
             await load()
             error = nil
@@ -256,8 +257,8 @@ struct CrpStatusHomeV2: View {
             if !Task.isCancelled { withAnimation { undoLine = nil } }
         }
         .sheet(item: $editingLine) { line in
-            CrpLineEditorSheet(line: line) { text, who in
-                await feed.edit(line, text: text, who: who)
+            CrpLineEditorSheet(line: line) { text, who, whoChanged in
+                await feed.edit(line, text: text, who: who, whoChanged: whoChanged)
             }
         }
     }
@@ -556,17 +557,19 @@ private struct CrpV2StatusCard: View {
 
 struct CrpLineEditorSheet: View {
     let line: Line
-    let onSave: (String, String?) async -> Bool
+    let onSave: (String, String?, Bool) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
+    private let originalWho: String
     @State private var text: String
     @State private var who: String
     @State private var saving = false
     @State private var failed = false
 
-    init(line: Line, onSave: @escaping (String, String?) async -> Bool) {
+    init(line: Line, onSave: @escaping (String, String?, Bool) async -> Bool) {
         self.line = line
         self.onSave = onSave
+        originalWho = line.who ?? ""
         _text = State(initialValue: line.text)
         _who = State(initialValue: line.who ?? "")
     }
@@ -627,8 +630,9 @@ struct CrpLineEditorSheet: View {
                         failed = false
                         let value = trimmed
                         let speaker: String? = who.isEmpty ? nil : who
+                        let whoChanged = who != originalWho
                         Task {
-                            let ok = await onSave(value, speaker)
+                            let ok = await onSave(value, speaker, whoChanged)
                             saving = false
                             if ok { dismiss() } else { failed = true }
                         }

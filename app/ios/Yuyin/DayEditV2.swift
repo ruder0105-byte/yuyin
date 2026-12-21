@@ -83,20 +83,20 @@ final class CrpDayEditV2Model: ObservableObject {
              draft: line.draft, low: line.low, spk: line.spk, hide: line.hide)
     }
 
-    func edit(_ line: Line, text: String, who: String?) async -> Bool {
+    func edit(_ line: Line, text: String, who: String?, whoChanged: Bool) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { error = String(localized: "文字不能为空"); return false }
         if demo {
-            replace(editedCopy(line, text: trimmed, who: who))
+            replace(editedCopy(line, text: trimmed, who: whoChanged ? who : line.who))
             error = nil
             return true
         }
         do {
             struct OK: Decodable { let ok: Bool? }
             var body: [String: Any] = ["text": trimmed]
-            body["who"] = who ?? NSNull()
+            if whoChanged { body["who"] = who ?? NSNull() }
             _ = try await V5API.send("/v1/utt/\(line.id)", json: body, as: OK.self)
-            replace(editedCopy(line, text: trimmed, who: who))
+            replace(editedCopy(line, text: trimmed, who: whoChanged ? who : line.who))
             error = nil
             return true
         } catch {
@@ -233,8 +233,8 @@ struct CrpDayEditV2View: View {
             }
             .task { await m.load() }
             .sheet(item: $editingLine) { line in
-                CrpLineEditorSheet(line: line) { text, who in
-                    await m.edit(line, text: text, who: who)
+                CrpLineEditorSheet(line: line) { text, who, whoChanged in
+                    await m.edit(line, text: text, who: who, whoChanged: whoChanged)
                 }
             }
             .sheet(isPresented: $showHidden) {
