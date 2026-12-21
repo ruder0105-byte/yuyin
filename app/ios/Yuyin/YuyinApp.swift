@@ -35,6 +35,7 @@ struct RootView: View {
                 Task { await Notifier.shared.askAsync(); await app.context.askNew() }
             }
             let args = ProcessInfo.processInfo.arguments           // 调试用：-pair <配对链接>，和点链接是一回事
+            if let s = Config.argText("-tab"), let t = Int(s), (0...2).contains(t) { app.tab = t }   // 截图/冒烟测试：直接打开某一栏
             if args.contains("-tour") { Task { for t in [1, 2, 0] { try? await Task.sleep(nanoseconds: 3_400_000_000); withAnimation { app.tab = t } } } }   // 录演示用：每 3.4 秒换一栏，最后回到第一栏
             if let i = args.firstIndex(of: "-pair"), i + 1 < args.count { Task { notice = await link.pair(link: args[i + 1]); app.tab = 2 } }
         }

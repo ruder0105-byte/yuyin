@@ -93,15 +93,23 @@ jobs:
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcrun simctl status_bar "$SIM_UDID" override --time '9:41' --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
           xcrun simctl install "$SIM_UDID" "$APP"
-          xcrun simctl launch "$SIM_UDID" com.yuyin.pendant.unsigned -demo -shot -tour
+          # The simulator's system language is English by default. Use the app's own test hook to
+          # select Simplified Chinese, then relaunch; this mirrors the phone's normal language.
+          xcrun simctl launch "$SIM_UDID" com.yuyin.pendant.unsigned -demo -shot -setlang zh-Hans
           sleep 2
-          xcrun simctl io "$SIM_UDID" screenshot artifacts/simulator/01-status.png
-          sleep 4
-          xcrun simctl io "$SIM_UDID" screenshot artifacts/simulator/02-summary.png
-          sleep 3.6
-          xcrun simctl io "$SIM_UDID" screenshot artifacts/simulator/03-all.png
-          sleep 4.5
-          xcrun simctl io "$SIM_UDID" screenshot artifacts/simulator/04-back-to-status.png
+          xcrun simctl terminate "$SIM_UDID" com.yuyin.pendant.unsigned || true
+          sleep 1
+          shoot() {
+            local tab="$1" file="$2"
+            xcrun simctl terminate "$SIM_UDID" com.yuyin.pendant.unsigned || true
+            xcrun simctl launch "$SIM_UDID" com.yuyin.pendant.unsigned -demo -shot -tab "$tab"
+            sleep 3
+            xcrun simctl io "$SIM_UDID" screenshot "artifacts/simulator/$file"
+          }
+          shoot 0 01-status.png
+          shoot 1 02-summary.png
+          shoot 2 03-all.png
+          shoot 0 04-back-to-status.png
           xcrun simctl spawn "$SIM_UDID" log show --style compact --last 2m --predicate 'process == "Yuyin"' > artifacts/simulator/app.log 2>&1 || true
           ls -lh artifacts/simulator
 
