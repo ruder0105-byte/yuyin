@@ -24,8 +24,8 @@ struct RootView: View {
     @State private var notice: String?
     var body: some View {
         TabView(selection: $app.tab) {
-            StatusHomeView().tabItem { Label("状态", systemImage: "waveform") }.tag(0)
-            SummaryTimelineView().tabItem { Label("总结", systemImage: "list.bullet") }.tag(1)
+            CrpStatusHomeV2().tabItem { Label("状态", systemImage: "waveform") }.tag(0)
+            CrpSummaryCalendarV2().tabItem { Label("总结", systemImage: "list.bullet") }.tag(1)
             SettingsView().tabItem { Label("全部", systemImage: "square.grid.2x2") }.tag(2)
         }
         .onAppear {

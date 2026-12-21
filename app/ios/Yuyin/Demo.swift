@@ -38,7 +38,10 @@ enum Demo {
         let segs: [Segment] = r.segs.map { s in
             let hs = r.hr.filter { $0[0] >= s.a && $0[0] <= s.b }.map { $0[1] }
             let p = at(s.a)
-            let lines: [Line] = s.lines.map { l in id += 1; return Line(id: id, t: ms(l[0].num), text: l[1].str, lang: L10n.zh ? "zh" : "en") }
+            let lines: [Line] = s.lines.enumerated().map { i, l in
+                id += 1
+                return Line(id: id, t: ms(l[0].num), text: l[1].str, lang: L10n.zh ? "zh" : "en", who: i % 3 == 2 ? "other" : "me")
+            }
             return Segment(start_ms: ms(s.a), end_ms: ms(s.b), lines: lines,
                            place: r.places.last { $0[0].num <= s.a }?[1].str,
                            hr: hs.isEmpty ? nil : Int(hs.reduce(0, +) / Double(hs.count)),
