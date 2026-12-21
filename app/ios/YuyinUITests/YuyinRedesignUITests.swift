@@ -29,6 +29,7 @@ final class YuyinRedesignUITests: XCTestCase {
         // Favorite the first transcript directly from the list, then un-save it.
         let save = app.buttons["Save as inspiration"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
         save.tap()
         let unsave = app.buttons["Unsave"].firstMatch
         XCTAssertTrue(unsave.waitForExistence(timeout: 5), app.debugDescription)
@@ -62,5 +63,66 @@ final class YuyinRedesignUITests: XCTestCase {
         // Back to the first tab; the three top-level destinations must still work.
         app.tabBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.staticTexts["Connections"].waitForExistence(timeout: 8), app.debugDescription)
+    }
+
+    func testPendantFiltersEditHideAndCalendar() throws {
+        XCTAssertTrue(app.staticTexts["Connections"].waitForExistence(timeout: 12), app.debugDescription)
+
+        // Bring the latest transcript controls into view.
+        let onlyMine = app.buttons["Only mine"].firstMatch
+        let edit = app.buttons["Edit"].firstMatch
+        XCTAssertTrue(onlyMine.waitForExistence(timeout: 5), app.debugDescription)
+        for _ in 0..<5 where !onlyMine.isHittable || !edit.isHittable { app.swipeUp() }
+        onlyMine.tap()
+        XCTAssertTrue(onlyMine.isSelected, app.debugDescription)
+
+        // Enter editing: transcript rows expose edit and hide actions.
+        edit.tap()
+        let editLine = app.buttons["Edit transcript"].firstMatch
+        let hideLine = app.buttons["Hide this transcript"].firstMatch
+        XCTAssertTrue(editLine.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(hideLine.exists, app.debugDescription)
+        hideLine.tap()
+
+        // Hiding is soft and immediately undoable.
+        XCTAssertTrue(app.staticTexts["Transcript hidden"].waitForExistence(timeout: 5), app.debugDescription)
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 3), app.debugDescription)
+        undo.tap()
+        XCTAssertTrue(app.buttons["Hide this transcript"].firstMatch.waitForExistence(timeout: 8), app.debugDescription)
+        let done = app.buttons["Done"].firstMatch
+        if done.waitForExistence(timeout: 3) { done.tap() }
+
+        // Summary: calendar-selected day with day summary, segment summaries, and day editor.
+        app.tabBars.buttons.element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["Summary"].waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Day summary"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Segment summaries"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["Today"].exists, app.debugDescription)
+
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date())!
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        let yesterdayKey = f.string(from: yesterday)
+        let dayCell = app.buttons[yesterdayKey].firstMatch
+        if dayCell.waitForExistence(timeout: 4) {
+            dayCell.tap()
+            XCTAssertTrue(dayCell.isSelected, app.debugDescription)
+            XCTAssertTrue(app.staticTexts["Day summary"].waitForExistence(timeout: 8), app.debugDescription)
+        }
+
+        let editDay = app.buttons["Edit day"].firstMatch
+        XCTAssertTrue(editDay.waitForExistence(timeout: 8), app.debugDescription)
+        for _ in 0..<3 where !editDay.isHittable { app.swipeUp() }
+        editDay.tap()
+        XCTAssertTrue(app.navigationBars["Edit day"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["Edit transcript"].firstMatch.exists, app.debugDescription)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Edit day"].waitForExistence(timeout: 8), app.debugDescription)
+
+        // Leave the shared filter preference in its default state for other tests.
+        app.tabBars.buttons.element(boundBy: 0).tap()
+        let all = app.buttons["All"].firstMatch
+        if all.waitForExistence(timeout: 3), !all.isSelected { all.tap() }
     }
 }

@@ -54,12 +54,13 @@ final class CrpFeedV2Model: ObservableObject {
                 let raw = day.segments.flatMap(\.lines)
                     .filter { $0.hide != true && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
                     .sorted { $0.t > $1.t }
-                lines = raw.compactMap { line in
+                lines = raw.compactMap { line -> Line? in
                     guard !demoHidden.contains(line.id) else { return nil }
-                    var copy = line
-                    if let text = demoText[line.id] { copy.text = text }
-                    if let who = demoWho[line.id] { copy.who = who.isEmpty ? nil : who }
-                    return copy
+                    let text = demoText[line.id] ?? line.text
+                    let rawWho = demoWho[line.id] ?? line.who ?? ""
+                    let who: String? = rawWho.isEmpty ? nil : rawWho
+                    return Line(id: line.id, t: line.t, text: text, lang: line.lang, who: who, dur: line.dur,
+                                draft: line.draft, low: line.low, spk: line.spk, hide: line.hide)
                 }
             }
             await refreshSparks()

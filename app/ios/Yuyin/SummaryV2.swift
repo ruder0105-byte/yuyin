@@ -148,7 +148,7 @@ final class CrpSummaryV2Model: ObservableObject {
                 month = CrpDates.monthStart(CrpDates.date(selected) ?? Date())
             }
         } catch {
-            if days.isEmpty { error = String(localized: "加载失败") }
+            if days.isEmpty { self.error = String(localized: "加载失败") }
         }
         await loadSelected()
     }
@@ -345,6 +345,7 @@ struct CrpSummaryCalendarV2: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(dayAccessibility(c)))
+        .accessibilityAddTraits(c.isSelected ? .isSelected : [])
     }
 
     private func dayAccessibility(_ c: CrpCalCell) -> String {
