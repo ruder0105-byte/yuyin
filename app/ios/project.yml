@@ -31,7 +31,7 @@ targets:
         # Keep the installed display name ASCII so the unsigned IPA can be signed on-device.
         CFBundleDisplayName: Cyber Ruder Plan
         CFBundleShortVersionString: "0.21.0"
-        CFBundleVersion: "49"
+        CFBundleVersion: "50"
         UILaunchScreen: {}
         CFBundleURLTypes:
           - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)

@@ -16,7 +16,7 @@ jobs:
   simulator-smoke:
     name: Build and screenshot three-tab UI in iPhone Simulator
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +28,15 @@ jobs:
           uname -m
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --proto '=https' --retry 3 --max-time 120 -o xcodegen.zip \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip" | shasum -a 256 -c -
+          unzip -q xcodegen.zip
+          ./xcodegen/bin/xcodegen --version
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Generate Xcode project for simulator
         working-directory: app/ios
@@ -63,6 +71,7 @@ jobs:
           PY
           )
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
 
       - name: Build simulator app
         working-directory: app/ios
@@ -89,7 +98,6 @@ jobs:
           mkdir -p artifacts/simulator
           APP="$RUNNER_TEMP/YuyinSimDerivedData/Build/Products/Debug-iphonesimulator/Yuyin.app"
           test -d "$APP"
-          xcrun simctl boot "$SIM_UDID" || true
           xcrun simctl bootstatus "$SIM_UDID" -b
           xcrun simctl status_bar "$SIM_UDID" override --time '9:41' --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
           xcrun simctl install "$SIM_UDID" "$APP"
@@ -104,27 +112,42 @@ jobs:
             xcrun simctl terminate "$SIM_UDID" com.yuyin.pendant.unsigned || true
             xcrun simctl launch "$SIM_UDID" com.yuyin.pendant.unsigned -demo -shot -tab "$tab"
             sleep "$wait"
-            xcrun simctl io "$SIM_UDID" screenshot "artifacts/simulator/$file"
+            local dest="artifacts/simulator/$file"
+            for attempt in 1 2 3; do
+              xcrun simctl io "$SIM_UDID" screenshot "$dest"
+              if [ "$(stat -f %z "$dest")" -gt 115000 ]; then return 0; fi
+              sleep 6
+            done
+            echo "Screenshot is unexpectedly empty: $file"
+            return 1
           }
-          shoot 0 01-status.png 7
-          shoot 1 02-summary.png
-          shoot 2 03-all.png
-          shoot 0 04-back-to-status.png
+          shoot 0 01-status.png 11
+          shoot 1 02-summary.png 7
+          shoot 2 03-all.png 9
+          shoot 0 04-back-to-status.png 8
           # Dark appearance uses the same demo flow; allow WebGL the same time it gets on first launch.
           xcrun simctl ui "$SIM_UDID" appearance dark
           sleep 1
           shoot 0 05-status-dark.png 8
-          shoot 1 06-summary-dark.png 4
-          shoot 2 07-all-dark.png 4
+          shoot 1 06-summary-dark.png 7
+          shoot 2 07-all-dark.png 7
           xcrun simctl ui "$SIM_UDID" appearance light
           if xcrun simctl ui "$SIM_UDID" content_size extra-extra-large; then
-            shoot 0 08-status-large.png 6
-            shoot 1 09-summary-large.png 4
-            shoot 2 10-all-large.png 4
+            shoot 0 08-status-large.png 10
+            shoot 1 09-summary-large.png 7
+            shoot 2 10-all-large.png 7
             xcrun simctl ui "$SIM_UDID" content_size large
           fi
-          xcrun simctl spawn "$SIM_UDID" log show --style compact --last 2m --predicate 'process == "Yuyin"' > artifacts/simulator/app.log 2>&1 || true
           ls -lh artifacts/simulator
+
+      - name: Upload simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuyin-simulator-screenshots
+          path: artifacts/simulator/*.png
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Run UI interaction smoke tests
         env:
@@ -136,18 +159,18 @@ jobs:
             -project Yuyin.xcodeproj \
             -scheme YuyinSmoke \
             -configuration Debug \
+            -parallel-testing-enabled NO \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
-            -derivedDataPath "$RUNNER_TEMP/YuyinSmokeDerivedData" \
+            -derivedDataPath "$RUNNER_TEMP/YuyinSimDerivedData" \
             -resultBundlePath "$RUNNER_TEMP/YuyinSmoke.xcresult" \
             | tee "$RUNNER_TEMP/yuyin-ui-test.log"
 
-      - name: Upload simulator screenshots
+      - name: Upload build and test diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: yuyin-simulator-screenshots
+          name: yuyin-simulator-tests
           path: |
-            artifacts/simulator
             ${{ runner.temp }}/yuyin-simulator-xcodebuild.log
             ${{ runner.temp }}/yuyin-ui-test.log
           if-no-files-found: warn

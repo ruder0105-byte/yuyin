@@ -257,13 +257,17 @@ struct CrpSummaryCalendarV2: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var type
     @StateObject private var m = CrpSummaryV2Model()
-    @State private var showEditor = false
-    @State private var scope: TimelineScene?
+    private struct Selection: Identifiable {
+        let id = UUID()
+        let date: String
+        let scope: TimelineScene?
+    }
+    @State private var editor: Selection?
     @State private var expanded = false
     @State private var showTip = false
     @State private var open: Set<Int> = []
 
-    private var active: Bool { app.tab == 1 && phase == .active && !showEditor }
+    private var active: Bool { app.tab == 1 && phase == .active && editor == nil }
     private var queryID: String { active && m.daysLoaded ? "\(m.selected)-\(m.refreshID)" : "" }
 
     var body: some View {
@@ -293,11 +297,23 @@ struct CrpSummaryCalendarV2: View {
         }
         .background(V5Background())
         .refreshable { await m.loadInitial(); await m.loadSelected() }
-        .task(id: active) { if active { await m.loadInitial() } }
+        .task(id: active) {
+            guard active else { return }
+            if let t = app.openScene {
+                let date = CrpDates.key(Date(timeIntervalSince1970: Double(t) / 1000))
+                app.openScene = nil
+                m.select(date)
+                let scene = TimelineScene(a: t - 120_000, b: t + 120_000, title: clock(t))
+                editor = Selection(date: date, scope: scene)
+            } else {
+                await m.loadInitial()
+            }
+        }
         .task(id: queryID) { if !queryID.isEmpty { await m.monitor() } }
+        .onChange(of: type) { _, size in if size >= .xxLarge { expanded = false } }
         .onChange(of: m.selected) { _, _ in open = []; showTip = false }
-        .sheet(isPresented: $showEditor) {
-            CrpDayEditV2View(date: m.selected, scope: scope)
+        .sheet(item: $editor) { selection in
+            CrpDayEditV2View(date: selection.date, scope: selection.scope)
         }
     }
 
@@ -308,16 +324,22 @@ struct CrpSummaryCalendarV2: View {
         let names = L10n.zh ? ["一","二","三","四","五","六","日"] : ["M","T","W","T","F","S","S"]
         return VStack(spacing: 6) {
             HStack(spacing: 0) {
-                Button {
-                    if let date = CrpDates.date(m.selected) { m.month = CrpDates.monthStart(date) }
-                    expanded.toggle()
-                } label: {
-                    HStack(spacing: 7) {
-                        Text(expanded ? CrpDates.monthTitle(m.month) : CrpDates.dayTitle(m.selected))
-                            .font(.title3.weight(.semibold)).foregroundStyle(V5.ink)
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.body.weight(.medium))
-                    }.frame(minHeight: 44)
-                }.accessibilityIdentifier("calendar-toggle")
+                if type >= .xxLarge {
+                    DatePicker("选择日期", selection: Binding(get: { CrpDates.date(m.selected) ?? Date() },
+                        set: { m.select(CrpDates.key($0)); expanded = false }), displayedComponents: .date)
+                        .datePickerStyle(.compact).labelsHidden()
+                } else {
+                    Button {
+                        if let date = CrpDates.date(m.selected) { m.month = CrpDates.monthStart(date) }
+                        expanded.toggle()
+                    } label: {
+                        HStack(spacing: 7) {
+                            Text(expanded ? CrpDates.monthTitle(m.month) : CrpDates.dayTitle(m.selected))
+                                .font(.title3.weight(.semibold)).foregroundStyle(V5.ink)
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.body.weight(.medium))
+                        }.frame(minHeight: 44)
+                    }.accessibilityIdentifier("calendar-toggle")
+                }
                 Spacer()
                 Button { m.shift(-1, expanded: expanded) } label: {
                     Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
@@ -326,11 +348,7 @@ struct CrpSummaryCalendarV2: View {
                     Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.accessibilityLabel(expanded ? Text("下个月") : Text("下一周"))
             }
-            if type >= .xxLarge && !expanded {
-                DatePicker("选择日期", selection: Binding(get: { CrpDates.date(m.selected) ?? Date() },
-                    set: { m.select(CrpDates.key($0)) }), displayedComponents: .date)
-                    .datePickerStyle(.compact)
-            } else {
+            if type < .xxLarge {
                 HStack(spacing: 0) {
                     ForEach(names.indices, id: \.self) { i in
                         Text(names[i]).font(.callout).foregroundStyle(V5.sub).frame(maxWidth: .infinity)
@@ -380,7 +398,7 @@ struct CrpSummaryCalendarV2: View {
             Text("全天总结").font(.headline).foregroundStyle(V5.sub)
             Spacer()
             Button {
-                scope = nil; showEditor = true
+                editor = Selection(date: m.selected, scope: nil)
             } label: {
                 Label("整理这一天", systemImage: "square.and.pencil").font(.body.weight(.medium)).frame(minHeight: 44)
             }.disabled(m.offline || (!m.hasData && !m.days.contains(m.selected)))
@@ -446,7 +464,7 @@ struct CrpSummaryCalendarV2: View {
                 Text("\(clock(s.a)) – \(clock(s.b))").font(.callout).monospacedDigit().foregroundStyle(V5.sub)
                 Spacer()
                 Button {
-                    scope = s; showEditor = true
+                    editor = Selection(date: m.selected, scope: s)
                 } label: {
                     Label("查看原文", systemImage: "text.alignleft").font(.callout.weight(.medium)).frame(minHeight: 44)
                 }.disabled(m.offline).accessibilityIdentifier("scene-source-\(s.a)")

@@ -47,6 +47,7 @@ struct SummaryV5View: View {
     @State private var showRescue = false
     @State private var showSynth = false
     @StateObject private var player = ClipPlayer()
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ScrollView {
@@ -67,6 +68,8 @@ struct SummaryV5View: View {
         .background(V5Background())
         .safeAreaInset(edge: .bottom) { askBar.padding(.horizontal, 18).padding(.bottom, 8) }
         .refreshable { await m.load() }
+        .onDisappear { player.stop() }
+        .onChange(of: phase) { _, next in if next != .active { player.stop() } }
         .task { while !Task.isCancelled { await m.load(); try? await Task.sleep(nanoseconds: 60_000_000_000) } }
         .sheet(item: $openInsight) { i in InsightSheet(ins: i, ask: { q in openInsight = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { asking = q } }, done: { Task { await m.load() } }).presentationDetents([.medium, .large]) }
         .sheet(item: $openSpark) { sp in SparkSheet(sp: sp, player: player) { Task { await m.star(sp); openSpark = nil } }.presentationDetents([.medium]) }
@@ -168,6 +171,10 @@ struct SummaryV5View: View {
                     else if let h = sp.left_h { V5Chip(text: String(localized: "剩 \(Int(h.rounded()))h"), color: urgent ? V5.amber : V5.faint, bg: urgent ? V5.amberSoft : V5.cardSoft) }
                 }
                 Text(sp.title).font(.system(.body, weight: .bold)).foregroundStyle(V5.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                if player.failed == sp.id {
+                    Text(DemoV5.on ? String(localized: "演示记录没有原声") : String(localized: "暂时无法播放原声"))
+                        .font(.callout).foregroundStyle(V5.amber)
+                }
                 if sp.quote != sp.title { Text("「\(sp.quote)」").font(.system(.body)).foregroundStyle(V5.sub).lineSpacing(2).lineLimit(3).multilineTextAlignment(.leading) }
                 HStack(spacing: 8) {
                     Text(sp.when ?? "").font(.system(.callout)).foregroundStyle(V5.faint)
@@ -211,21 +218,42 @@ struct SummaryV5View: View {
 @MainActor
 final class ClipPlayer: ObservableObject {
     @Published var playing: Int?
+    @Published var failed: Int?
     private var p: AVAudioPlayer?
+    private var fetch: Task<Void, Never>?
+
+    func stop() {
+        fetch?.cancel()
+        fetch = nil
+        p?.stop()
+        p = nil
+        playing = nil
+        failed = nil
+    }
+
     func toggle(id: Int, a: Int, b: Int) {
-        if playing == id { p?.stop(); playing = nil; return }
-        p?.stop(); playing = id
-        Task {
-            guard !DemoV5.on, let r = try? Server.request("/v1/audio?start_ms=\(a - 300)&end_ms=\(b + 300)"),
-                  let (data, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200 else {
-                try? await Task.sleep(nanoseconds: 1_500_000_000); if playing == id { playing = nil }; return
+        let alreadyPlaying = playing == id
+        stop()
+        guard !alreadyPlaying else { return }
+        playing = id
+        fetch = Task { [weak self] in
+            do {
+                guard !DemoV5.on else { throw Server.Failure(errorDescription: nil) }
+                let request = try Server.request("/v1/audio?start_ms=\(a - 300)&end_ms=\(b + 300)")
+                let (data, resp) = try await URLSession.shared.data(for: request)
+                guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw Server.Failure(errorDescription: nil) }
+                try Task.checkCancellation()
+                guard self?.playing == id else { return }
+                try AVAudioSession.sharedInstance().setCategory(.playback)
+                let audio = try AVAudioPlayer(data: data)
+                self?.p = audio
+                guard audio.play() else { throw Server.Failure(errorDescription: nil) }
+                try await Task.sleep(nanoseconds: UInt64((audio.duration + 0.1) * 1e9))
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.failed = id
             }
-            try? AVAudioSession.sharedInstance().setCategory(.playback)
-            p = try? AVAudioPlayer(data: data)
-            p?.play()
-            let dur = p?.duration ?? 0
-            try? await Task.sleep(nanoseconds: UInt64((dur + 0.2) * 1e9))
-            if playing == id { playing = nil }
+            if !Task.isCancelled { self?.playing = nil; self?.p = nil }
         }
     }
 }

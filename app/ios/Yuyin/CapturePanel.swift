@@ -48,7 +48,7 @@ struct CapturePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
-                let layout = type >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
+                let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
                 layout {
                     VStack(alignment: .leading, spacing: 9) {
                         meter
@@ -66,7 +66,7 @@ struct CapturePanel: View {
                     .padding(.vertical, 12)
                     model
                 }
-                let controls = type >= .xxLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+                let controls = type >= .xxxLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
                 controls {
                     Button {
                         if connected { pendant.setPaused(!pendant.paused) }
@@ -132,10 +132,12 @@ struct CapturePanel: View {
             PendantWeb(state: live && !reduceMotion ? "on" : "paused", finish: finish,
                        active: active && visible, ready: { modelReady = $0 })
                 .opacity(modelReady ? 1 : 0.01)
+                .scaleEffect(1.22)
                 .accessibilityIdentifier("crp-hero-pendant")
         }
-        .frame(width: 134, height: 142)
-        .frame(maxWidth: type >= .xxLarge ? .infinity : nil)
+        .frame(width: type >= .xxLarge ? 116 : 134, height: 136)
+        .clipped().contentShape(Rectangle())
+        .frame(maxWidth: type.isAccessibilitySize ? .infinity : nil)
         .onAppear { visible = true }
         .onDisappear { visible = false }
     }

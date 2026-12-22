@@ -33,7 +33,7 @@ final class YuyinRedesignUITests: XCTestCase {
         XCTAssertEqual(toggle.label, "Pause")
         let mark = app.buttons["capture-mark"]
         mark.tap()
-        XCTAssertEqual(mark.label, "Marked")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "capture-mark", "Marked")).firstMatch.waitForExistence(timeout: 4))
         let play = app.buttons["Play audio"].firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 5))
         play.tap()
@@ -51,7 +51,7 @@ final class YuyinRedesignUITests: XCTestCase {
         // Favorite the first transcript directly from the list, then un-save it.
         let save = app.buttons["Save as inspiration"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 5), app.debugDescription)
-        for _ in 0..<4 where !save.isHittable { app.swipeUp() }
+        for _ in 0..<4 { if save.isHittable { break }; app.swipeUp() }
         save.tap()
         let unsave = app.buttons["Unsave"].firstMatch
         XCTAssertTrue(unsave.waitForExistence(timeout: 5), app.debugDescription)
@@ -65,7 +65,7 @@ final class YuyinRedesignUITests: XCTestCase {
 
         // All tab: rows should exist and both hub sheets should open and close.
         app.tabBars.buttons.element(boundBy: 2).tap()
-        XCTAssertTrue(app.staticTexts["All features"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Quick access"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Device center"].exists)
         XCTAssertTrue(app.staticTexts["Insights & sparks"].exists)
 
@@ -74,13 +74,13 @@ final class YuyinRedesignUITests: XCTestCase {
         let done = app.buttons["Done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 4), app.debugDescription)
         done.tap()
-        XCTAssertTrue(app.staticTexts["All features"].waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Quick access"].waitForExistence(timeout: 6), app.debugDescription)
 
         app.staticTexts["Insights & sparks"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Insights & sparks"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 4), app.debugDescription)
         app.buttons["Done"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["All features"].waitForExistence(timeout: 6), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Quick access"].waitForExistence(timeout: 6), app.debugDescription)
 
         // Back to the first tab; the three top-level destinations must still work.
         app.tabBars.buttons.element(boundBy: 0).tap()
@@ -94,7 +94,7 @@ final class YuyinRedesignUITests: XCTestCase {
         let onlyMine = app.buttons["Only mine"].firstMatch
         let edit = app.buttons["Edit"].firstMatch
         XCTAssertTrue(onlyMine.waitForExistence(timeout: 5), app.debugDescription)
-        for _ in 0..<5 where !onlyMine.isHittable || !edit.isHittable { app.swipeUp() }
+        for _ in 0..<5 { if onlyMine.isHittable && edit.isHittable { break }; app.swipeUp() }
         onlyMine.tap()
         XCTAssertTrue(onlyMine.isSelected, app.debugDescription)
 
@@ -126,7 +126,10 @@ final class YuyinRedesignUITests: XCTestCase {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
         let yesterdayKey = f.string(from: yesterday)
         let dayCell = app.buttons[yesterdayKey].firstMatch
-        if !dayCell.exists { app.buttons["calendar-toggle"].tap() }
+        if !dayCell.exists {
+            app.buttons["calendar-toggle"].tap()
+            if !dayCell.exists { app.buttons["Previous month"].tap() }
+        }
         XCTAssertTrue(dayCell.waitForExistence(timeout: 5))
         if dayCell.exists {
             dayCell.tap()
@@ -137,16 +140,16 @@ final class YuyinRedesignUITests: XCTestCase {
         app.buttons["Today"].tap()
         let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'scene-source-'")).firstMatch
         XCTAssertTrue(source.waitForExistence(timeout: 8))
-        for _ in 0..<3 where !source.isHittable { app.swipeUp() }
+        for _ in 0..<3 { if source.isHittable { break }; app.swipeUp() }
         source.tap()
         XCTAssertTrue(app.navigationBars["Transcript"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Edit transcript"].firstMatch.waitForExistence(timeout: 6))
         XCTAssertFalse(app.buttons["Hide this block"].firstMatch.exists)
         app.buttons["Done"].firstMatch.tap()
-        for _ in 0..<3 where !app.buttons["Edit day"].firstMatch.isHittable { app.swipeDown() }
+        for _ in 0..<3 { if app.buttons["Edit day"].firstMatch.isHittable { break }; app.swipeDown() }
         let editDay = app.buttons["Edit day"].firstMatch
         XCTAssertTrue(editDay.waitForExistence(timeout: 8), app.debugDescription)
-        for _ in 0..<3 where !editDay.isHittable { app.swipeUp() }
+        for _ in 0..<3 { if editDay.isHittable { break }; app.swipeUp() }
         editDay.tap()
         XCTAssertTrue(app.navigationBars["Edit day"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.buttons["Done"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)

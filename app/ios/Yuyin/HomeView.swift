@@ -478,9 +478,38 @@ struct PendantWeb: UIViewRepresentable {
             guard let web, ready != nil, attempt < 30 else { return }
             web.evaluateJavaScript("document.documentElement.classList.contains('ready')") { [weak self] value, _ in
                 guard let self else { return }
-                if (value as? Bool) == true { self.ready?(true); return }
+                if (value as? Bool) == true {
+                    self.idleRenderer()
+                    self.ready?(true)
+                    return
+                }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.checkFrame(attempt + 1) }
             }
+        }
+        // Keep the original interactive model. Pause GPU rendering between interactions.
+        private func idleRenderer() {
+            web?.evaluateJavaScript("""
+            (() => {
+              if (!window.setActive || window.yuyinIdle) return;
+              window.yuyinIdle = true;
+              const render = window.setActive;
+              let enabled = \(active), timer;
+              const wake = () => {
+                clearTimeout(timer);
+                render(enabled);
+                if (enabled) timer = setTimeout(() => render(false), 2400);
+              };
+              window.setActive = on => { enabled = on; wake(); };
+              for (const name of ['setFinish', 'setState']) {
+                const original = window[name];
+                if (original) window[name] = value => { original(value); wake(); };
+              }
+              for (const name of ['pointerdown', 'pointermove', 'pointerup', 'resize']) {
+                window.addEventListener(name, wake, { passive: true });
+              }
+              wake();
+            })();
+            """)
         }
         private var observer: NSObjectProtocol?
 
@@ -561,7 +590,7 @@ struct LinkSheet: View {
                 Section("今天的记录") {
                     if pendant.events.isEmpty { Text("还没有记录").foregroundStyle(.secondary) }
                     ForEach(pendant.events) { e in
-                        HStack { Text(e.at, style: .time).font(.footnote.monospacedDigit()).foregroundStyle(.secondary); Circle().fill(e.bad ? .red : .green).frame(width: 8, height: 8); Text(e.text) }
+                        HStack { Text(e.at, style: .time).font(.callout.monospacedDigit()).foregroundStyle(.secondary); Circle().fill(e.bad ? .red : .green).frame(width: 8, height: 8); Text(e.text) }
                     }
                 }
                 if pendant.boundID != nil {
@@ -572,7 +601,7 @@ struct LinkSheet: View {
                                 HStack(spacing: 6) {
                                     Text(pendant.fw ?? String(localized: "连上后显示"))
                                     if let v = FirmwareUpdater.newer(than: pendant.fw) { Text("可以升级到 \(v)").foregroundStyle(Color.accentColor) }
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                    Image(systemName: "chevron.right").font(.callout.weight(.semibold)).foregroundStyle(.tertiary)
                                 }
                             }
                         }.foregroundStyle(.primary)

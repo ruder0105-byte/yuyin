@@ -39,9 +39,9 @@ enum DemoV5 {
     // MARK: 演示那一天的「今日」：家里 /v1/day 会给的场景叙事和一句话（和 demo-day 里的对话对得上；人名、事情都是编的）
 
     static var dayAI: DayAI {
-        DayAI(headline: t("上午很稳，下午的排期评审是今天的压力峰值，傍晚散步时你自己复盘了。", "A steady morning. The afternoon schedule review was today's stress peak, and you worked through it on the evening walk."),
-              highlights: [t("上传重试做完了，两小时没丢", "Upload retry is done: two hours, nothing lost"), t("评审定了：砍掉导出，其他不动", "Review outcome: export is cut, the rest stays"), t("周六十点去攀岩", "Climbing on Saturday at ten")],
-              tip: t("明天开口反驳前，先停两秒。", "Tomorrow, pause two seconds before you push back."))
+        DayAI(headline: t("排期定了，导出功能留到下一版。", "The schedule is set. Export will ship in the next release."),
+              highlights: [t("上传重试跑了两小时，没丢包", "Upload retry is done: two hours, nothing lost"), t("新版排期已经发给团队", "Sent the revised schedule to the team"), t("周六上午十点，和大刘在岩馆门口见", "Climbing on Saturday at ten")],
+              tip: t("出门前记得拿上攀岩鞋，放在阳台的箱子里。", "Pack the climbing shoes from the box on the balcony."))
     }
 
     /// base：那一天零点的毫秒数。

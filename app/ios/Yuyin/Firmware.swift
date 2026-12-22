@@ -262,7 +262,7 @@ struct FirmwareSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(title).font(.headline)
                 ProgressView(value: up.phase == .uploading ? Double(up.percent) / 100 : (up.phase == .finishing || up.phase == .waiting ? 1 : 0))
-                Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                Text(detail).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             }.padding(.vertical, 6)
         }
     }

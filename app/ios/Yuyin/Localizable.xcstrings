@@ -11152,6 +11152,96 @@
           }
         }
       }
+    },
+    "重新转写全部录音": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe all recordings again"
+          }
+        }
+      }
+    },
+    "重新转写全部录音？": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe all recordings again?"
+          }
+        }
+      }
+    },
+    "将处理电脑上保留的全部录音。旧版服务可能覆盖手改或隐藏的原文。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This covers all retained audio. Older servers can overwrite edits and hidden text."
+          }
+        }
+      }
+    },
+    "重转未完成，请检查电脑连接和转写服务": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription did not finish. Check the computer connection and speech service."
+          }
+        }
+      }
+    },
+    "电脑仍在处理，稍后再看": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still processing. Check back later."
+          }
+        }
+      }
+    },
+    "Qwen3-ASR 支持中英混说和标点": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qwen3-ASR supports punctuation and mixed Chinese and English."
+          }
+        }
+      }
+    },
+    "SenseVoice 优先出字速度": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SenseVoice prioritizes speed."
+          }
+        }
+      }
+    },
+    "这段时间没有转写": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No transcripts in this time range"
+          }
+        }
+      }
+    },
+    "常用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick access"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

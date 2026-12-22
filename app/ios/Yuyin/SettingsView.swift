@@ -43,14 +43,14 @@ struct SettingsView: View {
                     Text("全部")
                         .font(CrpStyle.pageTitle)
                         .foregroundStyle(V5.ink)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 18, bottom: 2, trailing: 18))
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }
-                Section("全部功能") {
+                Section("常用") {
                     Button { hub = .center } label: { SettingRow(icon: "iphone.radiowaves.left.and.right", color: V5.accent, title: "设备中心", chevron: true) }
                     Button { hub = .rhythm } label: { SettingRow(icon: "waveform.path.ecg", color: V5.green, title: "节律", chevron: true) }
-                    Button { markNow() } label: { SettingRow(icon: "bookmark.fill", color: V5.blue, title: "标记这一刻", value: marked ? String(localized: "已标记") : "") }.disabled(marking)
+                    Button { markNow() } label: { SettingRow(icon: "bookmark.fill", color: V5.blue, title: "标记此刻", value: marked ? String(localized: "已标记") : "") }.disabled(marking)
                     Button { hub = .insights } label: { SettingRow(icon: "bookmark.square", color: V5.accent, title: "洞察与灵感", chevron: true) }
                 }.listRowBackground(V5.card)
                 Section("提醒与偏好") {
@@ -308,6 +308,7 @@ struct PushView: View {
 struct KeepView: View {
     @EnvironmentObject var link: ServerLink
     @State private var ask: Int?
+    @State private var failed = false
     var body: some View {
         List {
             Section {
@@ -319,6 +320,7 @@ struct KeepView: View {
             }
         }
         .navigationTitle("原始声音留多久").navigationBarTitleDisplayMode(.inline)
+        .alert("保存失败，请重试", isPresented: $failed) { Button("好") {} }
         .confirmationDialog("家里超过 \(ask ?? 0) 天的原始声音会被删掉，文字还在。删了就不能重转、重听。", isPresented: Binding(get: { ask != nil }, set: { if !$0 { ask = nil } }), titleVisibility: .visible) {
             Button("只留 \(ask ?? 0) 天", role: .destructive) { if let v = ask { set(v) } }
             Button("取消", role: .cancel) {}
@@ -329,7 +331,7 @@ struct KeepView: View {
         link.retainDays = v == 0 ? nil : v
         Task {
             do { try await Server.call("/v1/settings", method: "POST", json: ["retain_days": v == 0 ? NSNull() : v as Any]) }
-            catch { link.retainDays = old }
+            catch { link.retainDays = old; failed = true }
         }
     }
 }
@@ -408,7 +410,10 @@ struct SettingRow: View {
 struct TwoLine: View {
     let title: LocalizedStringKey, sub: LocalizedStringKey
     var body: some View {
-        Text(title).foregroundStyle(Color.primary)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.body).foregroundStyle(V5.ink)
+            Text(sub).font(.callout).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true)
+        }.multilineTextAlignment(.leading).padding(.vertical, 5)
     }
 }
 
@@ -579,32 +584,44 @@ struct EngineView: View {
     @State private var note: String?
     @State private var redo: String?
     @State private var redoing = false
+    @State private var confirmRedo = false
+    @State private var changing = false
 
     var body: some View {
         List {
             Section {
-                pick("accurate", "更准", "Qwen3-ASR：中英混说更准，带标点。10 秒的话约 1 秒转完")
-                pick("fast", "快", "SenseVoice：几乎立刻出字，错字多一些，没有标点")
+                pick("accurate", "更准", "Qwen3-ASR 支持中英混说和标点")
+                pick("fast", "快", "SenseVoice 优先出字速度")
             } footer: { if let note { Text(note) } }
             Section {
-                Button("用现在的引擎重新转一遍") { retranscribe() }.disabled(redoing)
-            } header: { Text("以前的记录") } footer: { if let redo { Text(redo) } }
+                Button("重新转写全部录音") { confirmRedo = true }
+                    .disabled(redoing || changing || Config.demo)
+            } header: { Text("以前的记录") } footer: { if let redo { Text(redo).font(.callout) } }
         }
         .navigationTitle("转录引擎").navigationBarTitleDisplayMode(.inline)
-        .task { await link.refreshConfig() }
+        .task { if !Config.demo { await link.refreshConfig() } }
+        .confirmationDialog("重新转写全部录音？", isPresented: $confirmRedo, titleVisibility: .visible) {
+            Button("重新转写全部录音", role: .destructive) { retranscribe() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("将处理电脑上保留的全部录音。旧版服务可能覆盖手改或隐藏的原文。")
+        }
     }
 
     private func pick(_ v: String, _ title: LocalizedStringKey, _ sub: LocalizedStringKey) -> some View {
         Button {
+            guard !changing, !redoing, !Config.demo, link.engine != v else { return }
+            changing = true
             let old = link.engine
             link.engine = v
             Task {
+                defer { changing = false }
                 do { try await Server.call("/v1/settings", method: "POST", json: ["engine": v]); note = nil }
                 catch { link.engine = old; note = String(localized: "没改成：\(error.localizedDescription)。") }
             }
         } label: {
             HStack { TwoLine(title: title, sub: sub); Spacer(); if link.engine == v { Image(systemName: "checkmark").fontWeight(.semibold) } }
-        }
+        }.disabled(changing || redoing || Config.demo)
     }
 
     private func retranscribe() {
@@ -617,10 +634,12 @@ struct EngineView: View {
                 for _ in 0..<200 {
                     try await Task.sleep(nanoseconds: 3_000_000_000)
                     guard let r = try await Server.call("/v1/status")["rebuild"] as? [String: Any] else { continue }
+                    if r["error"] != nil { redo = String(localized: "重转未完成，请检查电脑连接和转写服务"); return }
                     if r["running"] as? Bool == true { let done = r["done"] as? Int ?? 0, total = r["total"] as? Int ?? 0
                         redo = String(localized: "在转：第 \(done) / \(total) 段…") }
-                    else { let n = r["sentences"] as? Int ?? 0; redo = String(localized: "转完了，共 \(n) 句。时间轴下拉刷新就是新的文字。"); break }
+                    else { let n = r["sentences"] as? Int ?? 0; redo = String(localized: "转完了，共 \(n) 句。时间轴下拉刷新就是新的文字。"); return }
                 }
+                redo = String(localized: "电脑仍在处理，稍后再看")
             } catch { redo = String(localized: "没转成：\(error.localizedDescription)。") }
         }
     }

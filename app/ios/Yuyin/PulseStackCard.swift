@@ -278,7 +278,11 @@ struct RhythmSheet: View {
                                             sub: [n.kind == "peak" ? String(localized: "压力最高") : n.kind == "focus" ? String(localized: "最长的专注") : String(localized: "聊得最多"), n.metric].compactMap { $0 }.joined(separator: " · "), chevron: true)
                                     }.buttonStyle(.plain)
                                 }
-                                ForEach(t.marks, id: \.self) { m in row(color: V5.accent, title: String(localized: "\(clock(m)) 我的标记"), sub: "", chevron: false) }
+                                ForEach(t.marks, id: \.self) { mark in
+                                    Button { dismiss(); app.openScene = mark; app.tab = 1 } label: {
+                                        row(color: V5.accent, title: String(localized: "\(clock(mark)) 我的标记"), sub: "", chevron: true)
+                                    }.buttonStyle(.plain)
+                                }
                             }.padding(.horizontal, 16).porcelain(22)
                         }
                     }
@@ -312,8 +316,8 @@ struct RhythmSheet: View {
         HStack(spacing: 10) {
             Circle().fill(color).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(.body, weight: .semibold)).foregroundStyle(V5.ink).lineLimit(1)
-                Text(sub).font(.system(.callout)).foregroundStyle(V5.sub).lineLimit(1)
+                Text(title).font(.headline).foregroundStyle(V5.ink)
+                if !sub.isEmpty { Text(sub).font(.callout).foregroundStyle(V5.sub) }
             }
             Spacer()
             if chevron { Image(systemName: "chevron.right").font(.system(.callout, weight: .bold)).foregroundStyle(V5.faint) }
