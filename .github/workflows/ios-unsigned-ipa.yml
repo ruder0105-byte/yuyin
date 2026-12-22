@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build-device-ipa:
     name: Build no-health iPhone IPA (unsigned)
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -85,10 +85,10 @@ jobs:
             cat "$RUNNER_TEMP/signing-check/codesign.txt"
           fi
           mkdir -p artifacts
-          (cd "$RUNNER_TEMP/ipa" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/artifacts/Yuyin-0.18.0-nohealth-unsigned.ipa")
+          (cd "$RUNNER_TEMP/ipa" && ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/artifacts/CyberRuderPlan-0.21.0-test-unsigned.ipa")
           cd artifacts
-          shasum -a 256 Yuyin-0.18.0-nohealth-unsigned.ipa > Yuyin-0.18.0-nohealth-unsigned.ipa.sha256
-          unzip -l Yuyin-0.18.0-nohealth-unsigned.ipa | sed -n '1,20p'
+          shasum -a 256 CyberRuderPlan-0.21.0-test-unsigned.ipa > CyberRuderPlan-0.21.0-test-unsigned.ipa.sha256
+          unzip -l CyberRuderPlan-0.21.0-test-unsigned.ipa | sed -n '1,20p'
           {
             echo "commit=$GITHUB_SHA"
             echo "run_id=$GITHUB_RUN_ID"
@@ -102,7 +102,7 @@ jobs:
             xcodegen --version
           } > build-metadata.txt
           cat build-metadata.txt
-          cat Yuyin-0.18.0-nohealth-unsigned.ipa.sha256
+          cat CyberRuderPlan-0.21.0-test-unsigned.ipa.sha256
 
       - name: Save compiler diagnostics even if the build fails
         if: failure()
@@ -118,10 +118,10 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Yuyin-0.18.0-nohealth-unsigned-ipa
+          name: CyberRuderPlan-0.21.0-test-unsigned-ipa
           path: |
-            artifacts/Yuyin-0.18.0-nohealth-unsigned.ipa
-            artifacts/Yuyin-0.18.0-nohealth-unsigned.ipa.sha256
+            artifacts/CyberRuderPlan-0.21.0-test-unsigned.ipa
+            artifacts/CyberRuderPlan-0.21.0-test-unsigned.ipa.sha256
             artifacts/build-metadata.txt
           if-no-files-found: error
           retention-days: 14

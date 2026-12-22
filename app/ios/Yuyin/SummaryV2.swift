@@ -175,7 +175,8 @@ final class CrpSummaryV2Model: ObservableObject {
         defer { if ticket == requestID && loading { loading = false } }
         do {
             async let summaryRequest = V5API.get(path, as: CrpSummaryV2Response.self)
-            async let dayRequest = Server.day(key, rev: dayData?.date == key ? dayData?.rev : nil)
+            let revision = dayData?.date == key ? dayData?.rev : nil
+            async let dayRequest = Server.day(key, rev: revision)
             let fresh = try await summaryRequest
             let day = try? await dayRequest
             guard ticket == requestID, selected == key, fresh.date == key, !Task.isCancelled else { return }

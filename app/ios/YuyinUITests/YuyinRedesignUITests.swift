@@ -141,7 +141,7 @@ final class YuyinRedesignUITests: XCTestCase {
         source.tap()
         XCTAssertTrue(app.navigationBars["Transcript"].waitForExistence(timeout: 8), app.debugDescription)
         XCTAssertTrue(app.buttons["Edit transcript"].firstMatch.waitForExistence(timeout: 6))
-        XCTAssertFalse(app.buttons["Hide segment"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["Hide this block"].firstMatch.exists)
         app.buttons["Done"].firstMatch.tap()
         for _ in 0..<3 where !app.buttons["Edit day"].firstMatch.isHittable { app.swipeDown() }
         let editDay = app.buttons["Edit day"].firstMatch

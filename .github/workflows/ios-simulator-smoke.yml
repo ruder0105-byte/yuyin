@@ -15,7 +15,7 @@ concurrency:
 jobs:
   simulator-smoke:
     name: Build and screenshot three-tab UI in iPhone Simulator
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -106,7 +106,7 @@ jobs:
             sleep "$wait"
             xcrun simctl io "$SIM_UDID" screenshot "artifacts/simulator/$file"
           }
-          shoot 0 01-status.png
+          shoot 0 01-status.png 7
           shoot 1 02-summary.png
           shoot 2 03-all.png
           shoot 0 04-back-to-status.png
@@ -114,8 +114,15 @@ jobs:
           xcrun simctl ui "$SIM_UDID" appearance dark
           sleep 1
           shoot 0 05-status-dark.png 8
-          shoot 1 06-summary-dark.png 3
+          shoot 1 06-summary-dark.png 4
+          shoot 2 07-all-dark.png 4
           xcrun simctl ui "$SIM_UDID" appearance light
+          if xcrun simctl ui "$SIM_UDID" content_size extra-extra-large; then
+            shoot 0 08-status-large.png 6
+            shoot 1 09-summary-large.png 4
+            shoot 2 10-all-large.png 4
+            xcrun simctl ui "$SIM_UDID" content_size large
+          fi
           xcrun simctl spawn "$SIM_UDID" log show --style compact --last 2m --predicate 'process == "Yuyin"' > artifacts/simulator/app.log 2>&1 || true
           ls -lh artifacts/simulator
 
