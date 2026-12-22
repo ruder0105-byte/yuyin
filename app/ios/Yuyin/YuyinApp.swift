@@ -13,7 +13,7 @@ struct YuyinApp: App {
             RootView()
                 .environmentObject(app).environmentObject(app.pendant).environmentObject(app.store).environmentObject(app.context).environmentObject(app.dog)
                 .environmentObject(ServerLink.shared)
-                .tint(.tint)
+                .tint(V5.accent)
         }
     }
 }

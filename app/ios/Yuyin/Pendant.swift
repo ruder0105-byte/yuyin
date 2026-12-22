@@ -70,6 +70,9 @@ final class Pendant: NSObject, ObservableObject {
             link = .connected; battery = Config.arg("-demobat").map { Int($0) } ?? 77; rssi = -54; since = Date().addingTimeInterval(-8040)     // -demobat 1：看快没电时的样子
             return
         }
+        // Restore the user's decision before CoreBluetooth can restore its subscription.
+        isPaused = UserDefaults.standard.bool(forKey: "pendant.capturePaused")
+        paused = isPaused
         if let b = Config.arg("-chargefrom"), let at = Config.arg("-chargeat") { gauge.seedCharging(base: Int(b), at: at); gauge.save() }     // 调试：已经在充电了
         if let v = Config.arg("-batteryshown") { gauge.seedUnplugged(Int(v), at: Config.arg("-unplugat") ?? Date().timeIntervalSince1970); gauge.save() }   // 调试：刚拔掉，现在是多少
         applyGauge()
@@ -116,7 +119,9 @@ final class Pendant: NSObject, ObservableObject {
     /// 暂停 = 取消订阅，吊坠的麦克风就关了。
     func setPaused(_ on: Bool) {
         q.async {
+            guard self.isPaused != on else { return }
             self.isPaused = on
+            if !Config.demo { UserDefaults.standard.set(on, forKey: "pendant.capturePaused") }
             if let p = self.peripheral, let a = self.audio { p.setNotifyValue(!on, for: a) }
             if on { self.store.endStream() }
             DispatchQueue.main.async { self.paused = on; self.note(on ? String(localized: "暂停了") : String(localized: "继续听"), bad: false) }
@@ -345,7 +350,7 @@ extension Pendant: CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
         log("特征 \(s.uuid.uuidString)：\((s.characteristics ?? []).map { $0.uuid.uuidString })")
         for ch in s.characteristics ?? [] {
-            if ch.uuid == Self.audioData { audio = ch; if !isPaused { p.setNotifyValue(true, for: ch) } }
+            if ch.uuid == Self.audioData { audio = ch; p.setNotifyValue(!isPaused, for: ch) }
             if ch.uuid == Self.ctrlChar { ctrl = ch; DispatchQueue.main.async { self.secure = true } }
             if ch.uuid == Self.fwRevision { p.readValue(for: ch) }
             if ch.uuid == Self.batteryLevel {
@@ -357,7 +362,7 @@ extension Pendant: CBPeripheralDelegate {
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
         guard let v = ch.value else { return }
-        if ch.uuid == Self.audioData { store.ingest(v) }
+        if ch.uuid == Self.audioData { if !isPaused && error == nil && p == peripheral { store.ingest(v) } }
         else if ch.uuid == Self.fwRevision {
             let s = String(decoding: v, as: UTF8.self)
             DispatchQueue.main.async { self.fw = s; if !s.contains("yy") { self.secure = false } }

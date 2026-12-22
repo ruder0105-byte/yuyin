@@ -12,6 +12,7 @@ struct CrpEditBlock: Identifiable {
 
 private struct CrpLinesV2Response: Decodable {
     let lines: [Line]
+    let next: String?
 }
 
 @MainActor
@@ -25,6 +26,20 @@ final class CrpDayEditV2Model: ObservableObject {
 
     private let demo = Config.demo
     private var demoHidden: [Line] = []
+    private var demoEdits: [Int: Line] = [:]
+    private func hiddenLines(_ a: Int, _ b: Int) async throws -> [Line] {
+        var cursor: String?
+        var result: [Line] = []
+        repeat {
+            try Task.checkCancellation()
+            let path = "/v1/lines?from=\(a)&to=\(b)&hidden=1&limit=500" + (cursor.map { "&after=" + $0 } ?? "")
+            let page = try await V5API.get(path, as: CrpLinesV2Response.self, cache: false)
+            result.append(contentsOf: page.lines)
+            guard page.next == nil || page.next != cursor else { throw Server.Failure(errorDescription: nil) }
+            cursor = page.next
+        } while cursor != nil
+        return Array(result.reversed())
+    }
 
     init(date: String) { self.date = date }
 
@@ -40,7 +55,7 @@ final class CrpDayEditV2Model: ObservableObject {
                     CrpEditBlock(id: seg.start_ms, a: seg.start_ms, b: seg.end_ms,
                                  lines: seg.lines.filter { $0.hide != true }
                             .filter { line in !demoHidden.contains(where: { $0.id == line.id }) }
-                            .sorted { $0.t < $1.t })
+                            .map { demoEdits[$0.id] ?? $0 }.sorted { $0.t < $1.t })
                 }.filter { !$0.lines.isEmpty }
                 hidden = demoHidden.sorted { $0.t > $1.t }
                 error = nil
@@ -49,18 +64,19 @@ final class CrpDayEditV2Model: ObservableObject {
         }
         do {
             guard let (a, b) = CrpDates.bounds(date) else { error = String(localized: "日期不对"); return }
-            async let dReq = V5API.get("/v1/day?date=\(date)", as: DayData.self)
-            async let hReq = V5API.get("/v1/lines?from=\(a)&to=\(b)&desc=1&limit=200&hidden=1", as: CrpLinesV2Response.self)
+            async let dReq = V5API.get("/v1/day?date=\(date)", as: DayData.self, timeout: 30, cache: false)
+            async let hReq = hiddenLines(a, b)
             let day = try await dReq
             let hiddenPage = try? await hReq
+            try Task.checkCancellation()
             blocks = day.segments.map { seg in
                 CrpEditBlock(id: seg.start_ms, a: seg.start_ms, b: seg.end_ms,
                              lines: seg.lines.filter { $0.hide != true }.sorted { $0.t < $1.t })
             }.filter { !$0.lines.isEmpty }
-            hidden = hiddenPage?.lines ?? []
-            error = nil
+            if let hiddenPage { hidden = hiddenPage }
+            error = hiddenPage == nil ? String(localized: "隐藏记录加载失败，请下拉重试") : nil
         } catch {
-            if blocks.isEmpty { self.error = String(localized: "加载失败") }
+            if !Task.isCancelled { self.error = String(localized: "加载失败") }
         }
     }
 
@@ -76,6 +92,7 @@ final class CrpDayEditV2Model: ObservableObject {
         guard let bi = blocks.firstIndex(where: { $0.lines.contains(where: { $0.id == line.id }) }),
               let li = blocks[bi].lines.firstIndex(where: { $0.id == line.id }) else { return }
         blocks[bi].lines[li] = line
+        if demo { demoEdits[line.id] = line }
     }
 
     private func editedCopy(_ line: Line, text: String, who: String?) -> Line {
@@ -130,28 +147,28 @@ final class CrpDayEditV2Model: ObservableObject {
         guard !working else { return }
         working = true
         defer { working = false }
-        if demo {
+        var completed: [Line] = []
+        do {
             for line in block.lines {
-                removeLine(line.id)
-                if !demoHidden.contains(where: { $0.id == line.id }) { demoHidden.append(line) }
+                if !demo {
+                    struct OK: Decodable { let ok: Bool }
+                    let ack = try await V5API.send("/v1/utt/\(line.id)", json: ["hidden": true], as: OK.self)
+                    guard ack.ok else { throw Server.Failure(errorDescription: nil) }
+                }
+                completed.append(line)
             }
-            hidden = demoHidden.sorted { $0.t > $1.t }
-            return
+            error = nil
+        } catch {
+            self.error = String(localized: "部分隐藏未完成，请下拉确认")
         }
-        for line in block.lines {
-            do {
-                struct OK: Decodable { let ok: Bool? }
-                _ = try await V5API.send("/v1/utt/\(line.id)", json: ["hidden": true], as: OK.self)
-                removeLine(line.id)
-                if !hidden.contains(where: { $0.id == line.id }) { hidden.insert(line, at: 0) }
-            } catch {
-                self.error = String(localized: "隐藏失败，已刷新")
-                await load()
-                return
-            }
+        let ids = Set(completed.map(\.id))
+        blocks = blocks.compactMap { block in
+            var copy = block
+            copy.lines.removeAll { ids.contains($0.id) }
+            return copy.lines.isEmpty ? nil : copy
         }
-        hidden.sort { $0.t > $1.t }
-        error = nil
+        if demo { demoHidden.append(contentsOf: completed) }
+        hidden = (hidden + completed).sorted { $0.t > $1.t }
     }
 
     func restore(_ line: Line) async {
@@ -164,7 +181,6 @@ final class CrpDayEditV2Model: ObservableObject {
             struct OK: Decodable { let ok: Bool? }
             _ = try await V5API.send("/v1/utt/\(line.id)", json: ["hidden": false], as: OK.self)
             await load()
-            error = nil
         } catch {
             self.error = String(localized: "恢复失败")
         }
@@ -173,162 +189,122 @@ final class CrpDayEditV2Model: ObservableObject {
 
 struct CrpDayEditV2View: View {
     let date: String
+    let scope: TimelineScene?
+    @State private var query = ""
+    @StateObject private var player = LinePlayer()
+    @Environment(\.scenePhase) private var phase
     @Environment(\.dismiss) private var dismiss
     @StateObject private var m: CrpDayEditV2Model
     @State private var editingLine: Line?
     @State private var showHidden = false
     @State private var pendingBlock: CrpEditBlock?
 
-    init(date: String) {
+    init(date: String, scope: TimelineScene? = nil) {
+        self.scope = scope
         self.date = date
         _m = StateObject(wrappedValue: CrpDayEditV2Model(date: date))
     }
 
+    private var results: [CrpEditBlock] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard scope != nil || !needle.isEmpty else { return m.blocks }
+        return m.blocks.compactMap { block in
+            let matched = block.lines.filter { line in
+                if let scope, !(scope.a..<max(scope.a, scope.b)).contains(line.t) { return false }
+                return needle.isEmpty || line.text.localizedStandardContains(needle)
+            }
+            guard let first = matched.first, let last = matched.last else { return nil }
+            return CrpEditBlock(id: block.id, a: first.t, b: last.t + (last.dur ?? 0), lines: matched)
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(CrpDates.dayTitle(date)).font(.system(size: 24, weight: .bold)).foregroundStyle(V5.ink)
-                            Text("\(m.visibleCount) 句").font(CrpStyle.caption).foregroundStyle(V5.faint)
-                        }
-                        Spacer()
-                        if !m.hidden.isEmpty {
-                            Button {
-                                showHidden = true
-                            } label: {
-                                Label("已隐藏 \(m.hidden.count) 条", systemImage: "eye.slash")
-                                    .font(.system(size: 12.5, weight: .semibold)).foregroundStyle(V5.accent)
-                                    .padding(.horizontal, 9).frame(height: 30)
-                                    .background(V5.accentSoft, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.top, 8)
-
-                    if let e = m.error {
-                        Text(e).font(CrpStyle.caption).foregroundStyle(V5.amber).padding(.horizontal, 2)
-                    }
-                    if m.loading && m.blocks.isEmpty {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 50)
-                    } else if m.blocks.isEmpty && m.error == nil {
-                        Text("这一天没有可整理的转写").font(CrpStyle.body).foregroundStyle(V5.sub)
-                            .frame(maxWidth: .infinity).padding(.top, 40)
-                    } else {
-                        ForEach(m.blocks) { block in blockView(block) }
+            content
+                .background(V5Background())
+                .navigationTitle(scope == nil ? String(localized: "整理这一天") : String(localized: "查看原文"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { dismiss() }.disabled(m.working)
                     }
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 30)
-            }
-            .background(V5Background())
-            .navigationTitle("整理这一天")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }.disabled(m.working)
+                .task { await m.load() }
+                .refreshable { if !m.working { await m.load() } }
+                .onDisappear { player.stop() }
+                .onChange(of: phase) { _, p in if p != .active { player.stop() } }
+                .sheet(item: $editingLine) { line in
+                    CrpLineEditorSheet(line: line) { text, who, whoChanged in
+                        await m.edit(line, text: text, who: who, whoChanged: whoChanged)
+                    }
                 }
-            }
-            .task { await m.load() }
-            .sheet(item: $editingLine) { line in
-                CrpLineEditorSheet(line: line) { text, who, whoChanged in
-                    await m.edit(line, text: text, who: who, whoChanged: whoChanged)
-                }
-            }
-            .sheet(isPresented: $showHidden) {
-                CrpHiddenLinesV2View(model: m)
-            }
-            .confirmationDialog("隐藏整段？", isPresented: Binding(get: { pendingBlock != nil }, set: { if !$0 { pendingBlock = nil } }), titleVisibility: .visible) {
-                Button("隐藏整段", role: .destructive) {
-                    if let block = pendingBlock {
-                        pendingBlock = nil
+                .sheet(isPresented: $showHidden) { CrpHiddenLinesV2View(model: m) }
+                .confirmationDialog("隐藏整段？", isPresented: Binding(get: { pendingBlock != nil }, set: { if !$0 { pendingBlock = nil } }),
+                                    titleVisibility: .visible, presenting: pendingBlock) { block in
+                    Button("隐藏整段", role: .destructive) {
+                        player.stop()
                         Task { await m.hideBlock(block) }
                     }
+                    Button("取消", role: .cancel) { pendingBlock = nil }
+                } message: { block in
+                    Text("这段的 \(block.lines.count) 句不再参与总结，可在已隐藏里恢复。")
                 }
-                Button("取消", role: .cancel) { pendingBlock = nil }
-            } message: {
-                Text("这段的 \(pendingBlock?.lines.count ?? 0) 句不再参与总结，可在已隐藏里恢复。")
-            }
-            .overlay {
-                if m.working {
-                    ZStack {
-                        Color.black.opacity(0.10).ignoresSafeArea()
-                        ProgressView().padding(16).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .overlay {
+                    if m.working {
+                        ZStack {
+                            Color.black.opacity(0.10).ignoresSafeArea()
+                            ProgressView().padding(16).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        }
+                    }
+                }
+        }.interactiveDismissDisabled(m.working)
+    }
+
+    private var content: some View {
+        let blocks = results
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(CrpDates.dayTitle(date)).font(CrpStyle.section)
+                    Spacer()
+                    if !m.hidden.isEmpty {
+                        Button {
+                            player.stop(); showHidden = true
+                        } label: { Text("已隐藏 \(m.hidden.count) 条").font(.body).frame(minHeight: 44) }
+                    }
+                }.padding(.top, 12)
+                if let scope {
+                    Text(scope.sum?.title ?? scope.title).font(.headline).padding(.top, 8)
+                }
+                TextField("搜索原文", text: $query).textFieldStyle(.roundedBorder)
+                    .submitLabel(.search).padding(.vertical, 12)
+                if let e = m.error { Text(e).font(.callout).foregroundStyle(V5.amber) }
+                if m.loading && m.blocks.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 50)
+                } else if blocks.isEmpty && m.error == nil {
+                    Text(query.isEmpty ? String(localized: "这一天没有可整理的转写") : String(localized: "没有匹配的转写"))
+                        .font(.body).foregroundStyle(V5.sub).padding(.top, 40)
+                } else {
+                    ForEach(blocks) { block in
+                        HStack {
+                            Text("\(clock(block.a))–\(clock(block.b))").font(.headline).monospacedDigit()
+                            Spacer()
+                            if scope == nil && query.isEmpty {
+                                Button("隐藏整段") { pendingBlock = block }.font(.body)
+                                    .foregroundStyle(V5.sub).frame(minHeight: 44).disabled(m.working || m.loading)
+                            }
+                        }.padding(.top, 14).padding(.bottom, 4)
+                        ForEach(block.lines) { line in
+                            Divider()
+                            TranscriptRow(line: line, stamp: clock(line.t), player: player, editing: true, saved: false,
+                                          disabled: m.working || m.loading, edit: { editingLine = line },
+                                          hide: { Task { _ = await m.hide(line) } }, favorite: {})
+                        }
                     }
                 }
             }
-        }
-    }
-
-    private func blockView(_ block: CrpEditBlock) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center) {
-                Text("\(clock(block.a))–\(clock(block.b))").font(.system(size: 12.5, weight: .semibold)).monospacedDigit().foregroundStyle(V5.faint)
-                Spacer()
-                Button {
-                    pendingBlock = block
-                } label: {
-                    Label("隐藏整段", systemImage: "eye.slash")
-                        .font(.system(size: 11.5, weight: .medium)).foregroundStyle(V5.sub)
-                        .padding(.horizontal, 7).frame(height: 27)
-                        .background(V5.cardSoft, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(m.working)
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(block.lines.enumerated()), id: \.element.id) { i, line in
-                    if i > 0 { Divider().overlay(V5.border).padding(.vertical, 11) }
-                    editLineRow(line)
-                }
-            }
-            .padding(.horizontal, 15).padding(.vertical, 12)
-            .porcelain(20)
-        }
-    }
-
-    private func who(_ line: Line) -> String? {
-        if line.who == "me" { return String(localized: "我") }
-        if line.who == "other" { return String(localized: "别人") }
-        return nil
-    }
-
-    private func editLineRow(_ line: Line) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 5) {
-                    Text(clock(line.t)).font(CrpStyle.caption).monospacedDigit().foregroundStyle(V5.faint)
-                    if let w = who(line) {
-                        Text("·").font(CrpStyle.caption).foregroundStyle(V5.faint)
-                        Text(w).font(CrpStyle.caption).foregroundStyle(V5.faint)
-                    }
-                }
-                Text(line.text)
-                    .font(.system(size: 16))
-                    .foregroundStyle(line.low == true ? V5.sub : V5.ink)
-                    .lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 2)
-            HStack(spacing: 0) {
-                Button {
-                    editingLine = line
-                } label: {
-                    Image(systemName: "pencil").font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(V5.accent).frame(width: 32, height: 36).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityLabel(Text("编辑识别"))
-                Button {
-                    Task { await m.hide(line) }
-                } label: {
-                    Image(systemName: "minus.circle.fill").font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(V5.red).frame(width: 34, height: 36).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityLabel(Text("不显示这条"))
-            }
-        }
+            .foregroundStyle(V5.ink).padding(.horizontal, 20).padding(.bottom, 28)
+        }.scrollDismissesKeyboard(.interactively)
     }
 }
 
@@ -347,12 +323,12 @@ private struct CrpHiddenLinesV2View: View {
                         HStack(alignment: .top, spacing: 10) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(clock(line.t)).font(CrpStyle.caption).monospacedDigit().foregroundStyle(V5.faint)
-                                Text(line.text).font(.system(size: 15.5)).foregroundStyle(V5.ink)
+                                Text(line.text).font(.body).foregroundStyle(V5.ink)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 3)
                             Button("恢复") { Task { await model.restore(line) } }
-                                .font(.system(size: 13, weight: .semibold)).foregroundStyle(V5.accent)
+                                .font(.headline).frame(minHeight: 44).foregroundStyle(V5.accent)
                                 .buttonStyle(.plain)
                         }
                         .padding(.vertical, 3)

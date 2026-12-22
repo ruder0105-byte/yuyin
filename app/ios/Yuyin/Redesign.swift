@@ -2,17 +2,16 @@ import SwiftUI
 
 // MARK: - Shared presentation tokens
 
-/// 新三栏的固定文字层级：页面标题 / 分节 / 行标题 / 正文 / 说明性小字。
-/// 同一种信息只用同一套字号、字重和颜色。
+/// 主要阅读和操作区使用动态字体。辅助文字默认 16pt，正文 17pt。
 enum CrpStyle {
-    static let pageTitle = Font.system(size: 30, weight: .bold)
-    static let brand = Font.custom("Georgia", size: 29)
-    static let section = Font.system(size: 18, weight: .bold)
-    static let rowTitle = Font.system(size: 16, weight: .semibold)
-    static let body = Font.system(size: 15.5)
-    static let label = Font.system(size: 13, weight: .semibold)
-    static let caption = Font.system(size: 12, weight: .medium)
-    static let number = Font.system(size: 22, weight: .bold).monospacedDigit()
+    static let pageTitle = Font.largeTitle.bold()
+    static let brand = Font.custom("Georgia", size: 27, relativeTo: .title)
+    static let section = Font.title2.bold()
+    static let rowTitle = Font.title3.weight(.semibold)
+    static let body = Font.body
+    static let label = Font.body.weight(.semibold)
+    static let caption = Font.callout
+    static let number = Font.title2.bold().monospacedDigit()
 }
 
 // MARK: - Status home

@@ -72,9 +72,15 @@ func size(_ bytes: Int) -> String {
     return mb < 1024 ? String(format: mb < 100 ? "%.1f MB" : "%.0f MB", mb) : String(format: "%.2f GB", mb / 1024)
 }
 
+private let clockFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = .autoupdatingCurrent
+    f.dateFormat = "HH:mm"
+    return f
+}()
 func clock(_ ms: Int) -> String {
-    let f = DateFormatter(); f.dateFormat = "HH:mm"
-    return f.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
+    clockFormatter.string(from: Date(timeIntervalSince1970: Double(ms) / 1000))
 }
 
 extension Color {
@@ -172,7 +178,7 @@ struct Segment: Decodable, Identifiable {
         Segment(start_ms: start_ms, end_ms: end_ms, lines: ls, place: place, hr: hr, lat: lat, lon: lon, hrs: hrs, n: n, n_clear: n_clear, n_mine: n_mine, n_others: n_others, talk_ms: talk_ms)
     }
 }
-struct Line: Decodable, Identifiable {
+struct Line: Decodable, Identifiable, Equatable {
     let id: Int
     let t: Int
     let text: String
@@ -187,14 +193,18 @@ struct Line: Decodable, Identifiable {
 
 /// 手机里存一份最近拿到的数据（每天的记录、AI 卡片）：连不上家里时先显示它，打开 App 也不用干等。只留最近 30 份。
 enum Cache {
+    private static let writes = DispatchQueue(label: "yuyin.cache", qos: .utility)
     static let dir: URL = {
         let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("yuyin-cache")
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()
     static func save(_ key: String, _ data: Data) {
-        DispatchQueue.global(qos: .utility).async {
-            try? data.write(to: dir.appendingPathComponent(key + ".json"), options: .atomic)
+        writes.async {
+            let target = dir.appendingPathComponent(key + ".json")
+            if (try? Data(contentsOf: target)) == data { return }
+            do { try data.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+            catch { return }
             let fm = FileManager.default
             let files = ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
                 .sorted { ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) > ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
@@ -214,7 +224,7 @@ enum Server {
     struct Failure: LocalizedError { let errorDescription: String? }
     /// 刚打开 App 时还在试哪个地址通：最多等 3 秒再发（以前直接失败，页面会闪一下「连不上家里」）
     static func ready() async {
-        for _ in 0..<15 where apiBase.value == nil { try? await Task.sleep(nanoseconds: 200_000_000) }
+        for _ in 0..<15 where !Task.isCancelled && apiBase.value == nil { try? await Task.sleep(nanoseconds: 200_000_000) }
     }
     static func request(_ path: String) throws -> URLRequest {
         guard let base = apiBase.value, let url = URL(string: path, relativeTo: base) else { throw Failure(errorDescription: String(localized: "现在连不上家里")) }
@@ -321,7 +331,7 @@ final class AppModel: ObservableObject {
         if let b = Config.arg("-back") { date = Calendar.current.date(byAdding: .day, value: -Int(b), to: date) ?? date }     // -back 1：打开时看昨天
     }
     var dateKey: String { Self.key(date) }
-    static func key(_ d: Date) -> String { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: d) }
+    static func key(_ d: Date) -> String { CrpDates.key(d) }
     func refresh() async {
         if demoDay { if day?.date != dateKey || day?.rev != nil { day = Demo.day(for: date); todayData = day }; if dayError != nil { dayError = nil }; if dayStale != nil { dayStale = nil }; return }        // 演示：用编好的一天，不连家里
         let key = dateKey, isToday = key == Self.key(Date())

@@ -3,17 +3,20 @@ import SwiftUI
 // MARK: - Calendar helpers
 
 enum CrpDates {
-    static let cal = Calendar(identifier: .gregorian)
-
-    static func key(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .current; f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: d)
+    static var cal: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .autoupdatingCurrent
+        return calendar
     }
-
-    static func date(_ key: String) -> Date? {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = .current; f.dateFormat = "yyyy-MM-dd"
-        return f.date(from: key)
-    }
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .autoupdatingCurrent
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }()
+    static func key(_ d: Date) -> String { dayFormatter.string(from: d) }
+    static func date(_ key: String) -> Date? { dayFormatter.date(from: key) }
 
     static func todayKey() -> String { key(Date()) }
 
@@ -109,6 +112,11 @@ final class CrpSummaryV2Model: ObservableObject {
     @Published var refreshing = false
     @Published var daysLoaded = false
     private let demo = Config.demo
+    private var requestID = 0
+    private var picked = false
+    private var lastToday = CrpDates.todayKey()
+    @Published private(set) var refreshID = 0
+    @Published var offline = false
 
     var busy: Bool { refreshing || summary?.busy == true }
     var dirty: Bool { summary?.dirty == true }
@@ -124,39 +132,31 @@ final class CrpSummaryV2Model: ObservableObject {
     }
 
     func loadInitial() async {
+        let current = CrpDates.todayKey()
+        if selected == lastToday && current != lastToday { select(current) }
+        lastToday = current
         if demo {
-            let now = Date()
-            days = Set((0..<3).compactMap { CrpDates.cal.date(byAdding: .day, value: -$0, to: now).map(CrpDates.key) })
-            daysLoaded = true
-            if !days.contains(selected), let latest = days.sorted().last { selected = latest }
-            month = CrpDates.monthStart(CrpDates.date(selected) ?? now)
-            await loadSelected()
-            return
-        }
-        do {
-            let r = try await V5API.get("/v1/days", as: CrpV2DaysResponse.self)
-            let wasLoaded = daysLoaded
-            days = Set(r.days.keys)
-            daySentences = r.days.mapValues { $0.sentences ?? 0 }
-            daysLoaded = true
-            if !wasLoaded || !days.contains(selected) {
-                if days.contains(CrpDates.todayKey()) {
-                    selected = CrpDates.todayKey()
-                } else if let latest = days.sorted().last {
-                    selected = latest
-                }
-                month = CrpDates.monthStart(CrpDates.date(selected) ?? Date())
+            days = Set((0..<3).compactMap { CrpDates.cal.date(byAdding: .day, value: -$0, to: Date()).map(CrpDates.key) })
+        } else {
+            let live = try? await V5API.get("/v1/days", as: CrpV2DaysResponse.self)
+            guard !Task.isCancelled else { return }
+            if let r = live ?? V5API.cached("/v1/days", as: CrpV2DaysResponse.self) {
+                days = Set(r.days.keys)
+                daySentences = r.days.mapValues { $0.sentences ?? 0 }
             }
-        } catch {
-            if days.isEmpty { self.error = String(localized: "加载失败") }
         }
-        await loadSelected()
+        if !daysLoaded && !picked && !days.contains(selected), let last = days.max() {
+            select(last)
+        }
+        daysLoaded = true
     }
 
     func loadSelected() async {
+        requestID &+= 1
+        let ticket = requestID
         let key = selected
         if demo {
-            guard let d = CrpDates.date(key), let day = Demo.day(for: d) else {
+            guard days.contains(key), let d = CrpDates.date(key), let day = Demo.day(for: d) else {
                 summary = CrpSummaryV2Response(date: key, busy: false, dirty: false, scenes: [])
                 dayData = nil
                 return
@@ -170,383 +170,305 @@ final class CrpSummaryV2Model: ObservableObject {
             error = nil
             return
         }
-        loading = true
-        defer { if selected == key { loading = false } }
+        let path = "/v1/summary?date=\(key)"
+        if summary == nil { loading = true }
+        defer { if ticket == requestID && loading { loading = false } }
         do {
-            async let a = V5API.get("/v1/summary?date=\(key)", as: CrpSummaryV2Response.self)
-            async let b = V5API.get("/v1/day?date=\(key)", as: DayData.self)
-            let s = try await a
-            let d = try? await b
-            guard selected == key else { return }
-            summary = s
-            if let d { dayData = d }
+            async let summaryRequest = V5API.get(path, as: CrpSummaryV2Response.self)
+            async let dayRequest = Server.day(key, rev: dayData?.date == key ? dayData?.rev : nil)
+            let fresh = try await summaryRequest
+            let day = try? await dayRequest
+            guard ticket == requestID, selected == key, fresh.date == key, !Task.isCancelled else { return }
+            summary = fresh
+            if let day, day.date == key {
+                dayData = day
+                if day.sentences > 0 { days.insert(key) }
+            }
+            offline = false
             error = nil
         } catch {
-            guard selected == key else { return }
-            if summary == nil { self.error = String(localized: "加载失败") }
+            guard ticket == requestID, selected == key, !Task.isCancelled else { return }
+            if summary == nil, let cached = V5API.cached(path, as: CrpSummaryV2Response.self), cached.date == key {
+                summary = cached
+                dayData = Cache.load("day-" + key, as: DayData.self)?.0
+            }
+            offline = true
+            self.error = summary == nil ? String(localized: "加载失败") : String(localized: "连接中断，显示上次保存的总结")
+        }
+    }
+
+    func monitor() async {
+        while !Task.isCancelled {
+            await loadSelected()
+            if demo { return }
+            // One foreground loop per selection, including user-initiated long jobs.
+            let delay: UInt64 = offline ? 25 : busy ? 8 : selected == CrpDates.todayKey() ? 35 : 180
+            do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
+            if selected == lastToday, lastToday != CrpDates.todayKey() {
+                await loadInitial()
+                return
+            }
         }
     }
 
     func select(_ key: String) {
-        guard key != selected || summary == nil else { return }
+        picked = true
+        if let d = CrpDates.date(key) { month = CrpDates.monthStart(d) }
+        guard key != selected else { return }
+        requestID &+= 1
         selected = key
         summary = nil
         dayData = nil
-        if let d = CrpDates.date(key) { month = CrpDates.monthStart(d) }
-        Task { await loadSelected() }
+        loading = false
+        refreshing = false
+        offline = false
+        error = nil
     }
 
-    func previousMonth() { withAnimation(.easeInOut(duration: 0.16)) { month = CrpDates.shiftMonth(month, -1) } }
-    func nextMonth() { withAnimation(.easeInOut(duration: 0.16)) { month = CrpDates.shiftMonth(month, 1) } }
-
-    func goToday() {
-        let today = CrpDates.todayKey()
-        selected = today
-        summary = nil
-        dayData = nil
-        month = CrpDates.monthStart(Date())
-        Task { await loadSelected() }
+    func shift(_ amount: Int, expanded: Bool) {
+        if expanded { month = CrpDates.shiftMonth(month, amount) }
+        else if let d = CrpDates.date(selected), let day = CrpDates.cal.date(byAdding: .day, value: 7 * amount, to: d) {
+            select(CrpDates.key(day))
+        }
     }
 
-    /// 点「重新总结」：服务端后台按修订后的转写重算分段与全天；这里轮询到 busy 结束。
     func reSummarize() async {
-        guard !refreshing else { return }
-        refreshing = true
-        defer { refreshing = false }
-        if demo {
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            await loadSelected()
-            return
-        }
+        guard !busy, !offline else { return }
         let key = selected
+        refreshing = true
+        defer { if key == selected { refreshing = false } }
         do {
-            _ = try await V5API.send("/v1/summary/refresh", json: ["date": key], as: CrpV2RefreshAck.self)
+            let ack = try await V5API.send("/v1/summary/refresh", json: ["date": key], as: CrpV2RefreshAck.self)
+            guard selected == key else { return }
+            guard ack.ok == true else { error = String(localized: "重新总结没启动，请重试"); return }
+            summary?.busy = ack.busy
+            refreshID &+= 1
         } catch {
-            self.error = String(localized: "重新总结没启动，请重试")
-            return
+            if selected == key { self.error = String(localized: "重新总结没启动，请重试") }
         }
-        for _ in 0..<300 {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            if selected != key { return }
-            await loadSelected()
-            if key == selected, summary?.busy != true {
-                if summary?.dirty == true {
-                    self.error = String(localized: "重新总结没完成，请重试")
-                }
-                return
-            }
-        }
-        if selected == key { self.error = String(localized: "重新总结还在进行，稍后再看") }
     }
 }
 
-// MARK: - Summary view
+// MARK: - Day reader
 
 struct CrpSummaryCalendarV2: View {
     @EnvironmentObject var app: AppModel
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var type
     @StateObject private var m = CrpSummaryV2Model()
     @State private var showEditor = false
+    @State private var scope: TimelineScene?
+    @State private var expanded = false
+    @State private var showTip = false
+    @State private var open: Set<Int> = []
+
+    private var active: Bool { app.tab == 1 && phase == .active && !showEditor }
+    private var queryID: String { active && m.daysLoaded ? "\(m.selected)-\(m.refreshID)" : "" }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text("总结").font(CrpStyle.pageTitle).foregroundStyle(V5.ink)
-                    .padding(.top, 8).padding(.bottom, 12)
+                HStack {
+                    Text("总结").font(CrpStyle.pageTitle).foregroundStyle(V5.ink)
+                    Spacer()
+                    Button("今天") { m.select(CrpDates.todayKey()); expanded = false }
+                        .font(.headline).frame(minWidth: 44, minHeight: 44)
+                }.padding(.top, 10).padding(.bottom, 10)
                 calendar
-                if m.summary == nil && m.loading {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 44)
-                } else if let e = m.error, m.summary == nil {
-                    VStack(spacing: 12) {
-                        Text(e).font(CrpStyle.body).foregroundStyle(V5.amber)
-                        Button("重新加载") { Task { await m.loadInitial() } }
-                            .font(CrpStyle.label).foregroundStyle(V5.accent)
-                    }.frame(maxWidth: .infinity).padding(.top, 40)
+                if !m.daysLoaded || (m.summary == nil && m.error == nil) {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
                 } else {
-                    daySection
+                    if let e = m.error {
+                        HStack {
+                            Text(e).font(.callout).foregroundStyle(V5.amber)
+                            Spacer()
+                            Button("重新加载") { Task { await m.loadInitial(); await m.loadSelected() } }
+                                .frame(minHeight: 44)
+                        }.padding(.top, 10)
+                    }
+                    if m.summary != nil { daySection }
                 }
-            }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 30)
+            }.padding(.horizontal, 20).padding(.bottom, 36)
         }
         .background(V5Background())
-        .refreshable { await m.loadInitial() }
-        .task {
-            while !Task.isCancelled {
-                if app.tab == 1 {
-                    if !m.daysLoaded { await m.loadInitial() } else { await m.loadSelected() }
-                }
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
-            }
-        }
-        .sheet(isPresented: $showEditor, onDismiss: { Task { await m.loadSelected() } }) {
-            CrpDayEditV2View(date: m.selected)
+        .refreshable { await m.loadInitial(); await m.loadSelected() }
+        .task(id: active) { if active { await m.loadInitial() } }
+        .task(id: queryID) { if !queryID.isEmpty { await m.monitor() } }
+        .onChange(of: m.selected) { _, _ in open = []; showTip = false }
+        .sheet(isPresented: $showEditor) {
+            CrpDayEditV2View(date: m.selected, scope: scope)
         }
     }
-
-    // MARK: calendar card
 
     private var calendar: some View {
-        let cells = CrpDates.monthCells(m.month, selected: m.selected, today: CrpDates.todayKey(), data: m.days)
-        let week = L10n.zh ? ["一", "二", "三", "四", "五", "六", "日"] : ["M", "T", "W", "T", "F", "S", "S"]
-        return VStack(spacing: 0) {
-            HStack(alignment: .center) {
-                Text(CrpDates.monthTitle(m.month)).font(.system(size: 15, weight: .bold)).foregroundStyle(V5.ink)
-                Spacer()
-                Button { m.previousMonth() } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
-                        .frame(width: 28, height: 28).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).foregroundStyle(V5.sub).accessibilityLabel(Text("上个月"))
-                Button { m.nextMonth() } label: {
-                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
-                        .frame(width: 28, height: 28).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).foregroundStyle(V5.sub).accessibilityLabel(Text("下个月"))
-                Button("今天") { m.goToday() }
-                    .font(.system(size: 11.5, weight: .bold)).foregroundStyle(V5.accent)
-                    .padding(.horizontal, 8).frame(height: 27)
-                    .background(V5.accent.opacity(0.10), in: Capsule())
-                    .padding(.leading, 3)
-            }
-            .padding(.top, 13).padding(.horizontal, 14).padding(.bottom, 8)
+        let month = CrpDates.monthCells(m.month, selected: m.selected, today: CrpDates.todayKey(), data: m.days)
+        let first = ((month.firstIndex { $0.isSelected } ?? 0) / 7) * 7
+        let cells = expanded ? month : Array(month.dropFirst(first).prefix(7))
+        let names = L10n.zh ? ["一","二","三","四","五","六","日"] : ["M","T","W","T","F","S","S"]
+        return VStack(spacing: 6) {
             HStack(spacing: 0) {
-                ForEach(Array(week.enumerated()), id: \.offset) { _, w in
-                    Text(w).font(.system(size: 11, weight: .semibold)).foregroundStyle(V5.faint).frame(maxWidth: .infinity)
-                }
-            }.padding(.horizontal, 8).padding(.bottom, 3)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 1) {
-                ForEach(cells) { cell in calendarCell(cell) }
+                Button {
+                    if let date = CrpDates.date(m.selected) { m.month = CrpDates.monthStart(date) }
+                    expanded.toggle()
+                } label: {
+                    HStack(spacing: 7) {
+                        Text(expanded ? CrpDates.monthTitle(m.month) : CrpDates.dayTitle(m.selected))
+                            .font(.title3.weight(.semibold)).foregroundStyle(V5.ink)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.body.weight(.medium))
+                    }.frame(minHeight: 44)
+                }.accessibilityIdentifier("calendar-toggle")
+                Spacer()
+                Button { m.shift(-1, expanded: expanded) } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel(expanded ? Text("上个月") : Text("上一周"))
+                Button { m.shift(1, expanded: expanded) } label: {
+                    Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel(expanded ? Text("下个月") : Text("下一周"))
             }
-            .padding(.horizontal, 8).padding(.bottom, 9)
-        }
-        .porcelain(23)
+            if type >= .xxLarge && !expanded {
+                DatePicker("选择日期", selection: Binding(get: { CrpDates.date(m.selected) ?? Date() },
+                    set: { m.select(CrpDates.key($0)) }), displayedComponents: .date)
+                    .datePickerStyle(.compact)
+            } else {
+                HStack(spacing: 0) {
+                    ForEach(names.indices, id: \.self) { i in
+                        Text(names[i]).font(.callout).foregroundStyle(V5.sub).frame(maxWidth: .infinity)
+                    }
+                }.accessibilityHidden(true)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 2) {
+                    ForEach(cells) { c in dayButton(c) }
+                }
+            }
+        }.padding(.bottom, 15)
     }
 
-    private func calendarCell(_ c: CrpCalCell) -> some View {
+    private func dayButton(_ c: CrpCalCell) -> some View {
         Button {
-            withAnimation(.easeInOut(duration: 0.15)) { m.select(c.key) }
+            m.select(c.key)
+            expanded = false
         } label: {
-            ZStack {
-                if c.isSelected {
-                    Circle().fill(V5.accent).frame(width: 33, height: 33)
-                } else if c.isToday {
-                    Circle().stroke(V5.accent.opacity(0.55), lineWidth: 1.2).frame(width: 31, height: 31)
+            Text("\(c.day)").font(.body.weight(c.isSelected || c.isToday ? .bold : .regular))
+                .monospacedDigit().foregroundStyle(c.isSelected ? V5.onAccent : c.isToday ? V5.accent : c.inMonth ? V5.ink : V5.sub)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background {
+                    if c.isSelected { RoundedRectangle(cornerRadius: 15).fill(V5.accent) }
+                    else if c.isToday { RoundedRectangle(cornerRadius: 15).strokeBorder(V5.accent, lineWidth: 1.5) }
                 }
-                Text("\(c.day)")
-                    .font(.system(size: 14, weight: c.isSelected || c.isToday ? .bold : .regular))
-                    .monospacedDigit()
-                    .foregroundStyle(c.isSelected ? V5.onAccent : !c.inMonth ? V5.faint.opacity(0.55) : c.isToday ? V5.accent : V5.ink)
-                if c.hasData {
-                    Circle().fill(c.isSelected ? V5.onAccent : V5.accent).frame(width: 4, height: 4).offset(y: 13)
-                }
-            }
-            .frame(maxWidth: .infinity).frame(height: 35)
-            .contentShape(Rectangle())
+                .overlay(alignment: .bottom) {
+                    if c.hasData { Circle().fill(c.isSelected ? V5.onAccent : V5.accent).frame(width: 5, height: 5).padding(.bottom, 5) }
+                }.contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(dayAccessibility(c)))
+        .buttonStyle(.plain).accessibilityLabel(Text(verbatim: c.key))
+        .accessibilityValue(c.hasData ? Text("有记录") : Text(""))
         .accessibilityAddTraits(c.isSelected ? .isSelected : [])
     }
 
-    private func dayAccessibility(_ c: CrpCalCell) -> String {
-        let parts = c.key.split(separator: "-")
-        if parts.count == 3 { return "\(parts[0])-\(parts[1])-\(parts[2])" }
-        return c.key
+    @ViewBuilder private var daySection: some View {
+        Divider()
+        if !m.offline && (m.busy || m.dirty) {
+            HStack(spacing: 10) {
+                if m.busy { ProgressView() }
+                Text(m.busy ? String(localized: "正在更新总结") : String(localized: "原文已改，以下是旧总结")).font(.callout)
+                Spacer()
+                if !m.busy {
+                    Button("重新总结") { Task { await m.reSummarize() } }.font(.headline).frame(minHeight: 44)
+                }
+            }.padding(.vertical, 10).foregroundStyle(V5.accent)
+        }
+        HStack {
+            Text("全天总结").font(.headline).foregroundStyle(V5.sub)
+            Spacer()
+            Button {
+                scope = nil; showEditor = true
+            } label: {
+                Label("整理这一天", systemImage: "square.and.pencil").font(.body.weight(.medium)).frame(minHeight: 44)
+            }.disabled(m.offline || (!m.hasData && !m.days.contains(m.selected)))
+        }.padding(.top, 10)
+        if !m.hasData {
+            Text("这一天没有记录").font(.body).foregroundStyle(V5.sub)
+                .frame(maxWidth: .infinity).padding(.vertical, 44)
+        } else {
+            if let ai = m.dayData?.day_ai, !ai.headline.isEmpty {
+                article(ai)
+            } else if !m.busy {
+                Text("暂无全天总结").font(.body).foregroundStyle(V5.sub).padding(.vertical, 10)
+            }
+            HStack {
+                Text("分段总结").font(CrpStyle.section).foregroundStyle(V5.ink)
+                Spacer()
+                Text("\(m.dayCount) 句").font(.callout).monospacedDigit().foregroundStyle(V5.sub)
+            }.padding(.top, 26).padding(.bottom, 10)
+            if m.visibleScenes.isEmpty {
+                Text("暂无分段总结").font(.body).foregroundStyle(V5.sub).padding(.vertical, 12)
+            } else {
+                ForEach(m.visibleScenes) { s in
+                    Divider()
+                    sceneRow(s)
+                }
+            }
+        }
     }
 
-    // MARK: selected day
+    private func article(_ ai: DayAI) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(verbatim: ai.headline).font(.title2.weight(.semibold)).lineSpacing(5)
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            if let body = ai.body, !body.isEmpty {
+                Text(verbatim: body).font(.body).lineSpacing(5).textSelection(.enabled)
+            }
+            items(ai.highlights ?? [], todo: false)
+            if let tip = ai.tip, !tip.isEmpty {
+                DisclosureGroup(isExpanded: $showTip) {
+                    Text(verbatim: tip).font(.body).lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading)
+                } label: { Text("建议").font(.body).foregroundStyle(V5.sub).frame(minHeight: 44) }
+            }
+        }.foregroundStyle(V5.ink).padding(.top, 5)
+    }
 
-    @ViewBuilder private var daySection: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(CrpDates.dayTitle(m.selected)).font(CrpStyle.section).foregroundStyle(V5.ink)
-                if m.dayCount > 0 {
-                    Text("\(m.dayCount) 句").font(CrpStyle.caption).foregroundStyle(V5.faint)
-                }
+    private func items(_ strings: [String], todo: Bool) -> some View {
+        ForEach(Array(strings.enumerated()), id: \.offset) { _, value in
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if todo { Image(systemName: "square").foregroundStyle(V5.accent).accessibilityHidden(true) }
+                else { Text("–").foregroundStyle(V5.accent).accessibilityHidden(true) }
+                Text(verbatim: value).font(.body).lineSpacing(4).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func sceneRow(_ s: TimelineScene) -> some View {
+        let points = s.sum?.points ?? []
+        let todos = s.sum?.todos ?? []
+        let title = s.sum?.title ?? ""
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("\(clock(s.a)) – \(clock(s.b))").font(.callout).monospacedDigit().foregroundStyle(V5.sub)
                 Spacer()
                 Button {
-                    showEditor = true
+                    scope = s; showEditor = true
                 } label: {
-                    Label("整理这一天", systemImage: "square.and.pencil")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(m.hasData ? V5.accent : V5.faint)
-                        .padding(.horizontal, 9).frame(height: 30)
-                        .background((m.hasData ? V5.accent : V5.faint).opacity(0.10), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(!m.hasData || m.busy)
+                    Label("查看原文", systemImage: "text.alignleft").font(.callout.weight(.medium)).frame(minHeight: 44)
+                }.disabled(m.offline).accessibilityIdentifier("scene-source-\(s.a)")
             }
-            .padding(.top, 14).padding(.bottom, 9)
-
-            if m.busy || m.dirty {
-                HStack(spacing: 8) {
-                    if m.busy { ProgressView().controlSize(.small) }
-                    Text(m.busy ? String(localized: "正在重新总结…") : String(localized: "有改动，待重新总结"))
-                        .font(CrpStyle.caption).foregroundStyle(V5.accent)
-                    Spacer()
-                    if !m.busy {
-                        Button("重新总结") { Task { await m.reSummarize() } }
-                            .font(.system(size: 12.5, weight: .bold)).foregroundStyle(V5.onAccent)
-                            .padding(.horizontal, 11).frame(height: 30)
-                            .background(V5.accent, in: Capsule())
-                            .disabled(m.refreshing)
-                    }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(V5.accentSoft, in: RoundedRectangle(cornerRadius: 14))
-                .padding(.bottom, 9)
-            }
-
-            if !m.hasData {
-                VStack(spacing: 7) {
-                    Image(systemName: "calendar").font(.system(size: 24, weight: .light)).foregroundStyle(V5.faint)
-                    Text("这一天没有记录").font(CrpStyle.body).foregroundStyle(V5.sub)
-                }
-                .frame(maxWidth: .infinity).padding(.vertical, 36)
-            } else {
-                dailyCard.padding(.bottom, 13)
-                segments
-            }
-
-            if let e = m.error, m.summary != nil {
-                Text(e).font(CrpStyle.caption).foregroundStyle(V5.amber).padding(.top, 8)
-            }
-        }
-    }
-
-    private var dailyCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("全天总结").font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(V5.accent).padding(.bottom, 6)
-            if let ai = m.dayData?.day_ai, !ai.headline.isEmpty {
-                Text(ai.headline)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(V5.ink)
-                    .lineSpacing(3)
+            Text(verbatim: title.isEmpty ? s.title : title).font(CrpStyle.rowTitle)
+                .fixedSize(horizontal: false, vertical: true)
+            if let sm = s.sum, !sm.gist.isEmpty {
+                Text(verbatim: sm.gist).font(.body).lineSpacing(5).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 7)
-                if let body = ai.body, !body.isEmpty {
-                    Text(body).font(.system(size: 14)).foregroundStyle(V5.sub).lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true).padding(.bottom, 8)
-                }
-                if let points = ai.highlights, !points.isEmpty {
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(Array(points.enumerated()), id: \.offset) { _, p in
-                            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                Circle().fill(V5.accent).frame(width: 4, height: 4)
-                                Text(p).font(.system(size: 13.5)).foregroundStyle(V5.ink).lineSpacing(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                    }.padding(.bottom, 4)
-                }
-                if let tip = ai.tip, !tip.isEmpty {
-                    Divider().overlay(V5.accent.opacity(scheme == .dark ? 0.30 : 0.14)).padding(.top, 4).padding(.bottom, 8)
-                    Text(tip).font(.system(size: 12, weight: .semibold)).foregroundStyle(V5.accent)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            } else {
-                HStack(spacing: 8) {
-                    if m.busy { ProgressView().controlSize(.small) }
-                    Text(m.busy ? String(localized: "正在重新总结…") : m.dirty ? String(localized: "有改动，待重新总结") : String(localized: "—"))
-                        .font(CrpStyle.body).foregroundStyle(V5.sub)
-                }.padding(.vertical, 4)
+            } else if s.sum == nil {
+                Text(m.busy ? String(localized: "正在更新总结") : String(localized: "暂无分段总结"))
+                    .foregroundStyle(V5.sub)
             }
-        }
-        .padding(.horizontal, 15).padding(.vertical, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [V5.dyn(0xFFFFFF, 0x1A1E2D), V5.dyn(0xF2F2FF, 0x20243A)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(V5.accent.opacity(scheme == .dark ? 0.28 : 0.22), lineWidth: 0.7))
-        .shadow(color: scheme == .dark ? .black.opacity(0.34) : V5.shadow.opacity(0.07),
-                radius: 12, y: scheme == .dark ? 6 : 4)
-    }
-
-    @ViewBuilder private var segments: some View {
-        let scenes = m.visibleScenes
-        HStack(alignment: .firstTextBaseline) {
-            Text("分段总结").font(CrpStyle.section).foregroundStyle(V5.ink)
-            Spacer()
-            if !scenes.isEmpty {
-                Text("\(scenes.count) 段").font(CrpStyle.caption).foregroundStyle(V5.faint)
+            if !points.isEmpty || !todos.isEmpty {
+                DisclosureGroup(isExpanded: Binding(get: { open.contains(s.id) }, set: { on in
+                    if on { open.insert(s.id) } else { open.remove(s.id) }
+                })) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        items(points, todo: false)
+                        items(todos, todo: true)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                } label: { Text("要点与待办").foregroundStyle(V5.accent).frame(minHeight: 44) }
             }
-        }
-        .padding(.horizontal, 2).padding(.bottom, 9)
-        if scenes.isEmpty {
-            Text(m.dirty ? String(localized: "有改动，待重新总结") : String(localized: "—"))
-                .font(CrpStyle.body).foregroundStyle(V5.sub).padding(.vertical, 12)
-        } else {
-            ForEach(scenes) { s in timelineRow(s) }
-        }
-    }
-
-    private func timelineRow(_ s: TimelineScene) -> some View {
-        let hasSum = s.sum != nil
-        let dot = hasSum ? V5.accent : V5.faint
-        return HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(clock(s.a)).font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(V5.ink)
-                Text(clock(s.b)).font(.system(size: 11).monospacedDigit()).foregroundStyle(V5.faint)
-            }
-            .frame(width: 40, alignment: .trailing)
-            .padding(.top, 3)
-            Spacer().frame(width: 10)
-            VStack(alignment: .leading, spacing: 7) {
-                if let sm = s.sum {
-                    Text(sm.title.isEmpty ? s.title : sm.title)
-                        .font(CrpStyle.rowTitle).foregroundStyle(V5.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !sm.gist.isEmpty {
-                        Text(sm.gist).font(CrpStyle.body).foregroundStyle(V5.ink).lineSpacing(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let pts = sm.points, !pts.isEmpty {
-                        VStack(alignment: .leading, spacing: 5) {
-                            ForEach(Array(pts.enumerated()), id: \.offset) { _, p in
-                                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                    Circle().fill(V5.faint).frame(width: 4, height: 4)
-                                    Text(p).font(.system(size: 14.5)).foregroundStyle(V5.sub).lineSpacing(2)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }.padding(.top, 1)
-                    }
-                    if let todos = sm.todos, !todos.isEmpty {
-                        VStack(alignment: .leading, spacing: 5) {
-                            ForEach(Array(todos.enumerated()), id: \.offset) { _, todo in
-                                HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                    Image(systemName: "checkmark.circle").font(.system(size: 12, weight: .semibold)).foregroundStyle(V5.accent)
-                                    Text(todo).font(.system(size: 14.5)).foregroundStyle(V5.ink).lineSpacing(2)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }.padding(.top, 1)
-                    }
-                } else {
-                    HStack(spacing: 8) {
-                        Text(s.title.isEmpty ? "—" : s.title).font(CrpStyle.rowTitle).foregroundStyle(V5.sub)
-                        Text(m.dirty ? String(localized: "待重新总结") : String(localized: "生成中"))
-                            .font(CrpStyle.caption).foregroundStyle(V5.faint)
-                        if m.busy || m.dirty == false { ProgressView().controlSize(.mini) }
-                    }
-                }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 13)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .porcelain(18)
-        }
-        .overlay(alignment: .topLeading) {
-            ZStack(alignment: .top) {
-                Rectangle().fill(V5.border).frame(width: 1.5).frame(maxHeight: .infinity)
-                Circle().fill(dot).frame(width: 9, height: 9).padding(.top, 15)
-            }
-            .frame(width: 10)
-            .offset(x: 53)
-        }
-        .padding(.bottom, 6)
+        }.foregroundStyle(V5.ink).padding(.top, 5).padding(.bottom, 19)
     }
 }

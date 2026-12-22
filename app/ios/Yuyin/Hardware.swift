@@ -371,11 +371,11 @@ struct HardwareView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
                                     Text(h.name).foregroundStyle(Color.primary)
-                                    Text(h.records ? "在录" : "开发中").font(.system(size: 11)).foregroundStyle(h.records ? Color.green : Color.orange)
+                                    Text(h.records ? "在录" : "开发中").font(.system(.callout)).foregroundStyle(h.records ? Color.green : Color.orange)
                                         .padding(.horizontal, 6).padding(.vertical, 1)
                                         .background((h.records ? Color.green : Color.orange).opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                                 }
-                                Text(h == .pendant ? pendantText.0 : watch.text).font(.footnote).foregroundStyle(Color.secondary)
+                                Text(h == .pendant ? pendantText.0 : watch.text).font(.callout).foregroundStyle(Color.secondary)
                             }
                             Spacer()
                             if shown == h.rawValue { Image(systemName: "checkmark").fontWeight(.semibold) }
@@ -390,11 +390,11 @@ struct HardwareView: View {
 
     private func hop(_ n: String, _ title: LocalizedStringKey, _ sub: LocalizedStringKey, _ value: String, _ color: Color) -> some View {
         HStack(spacing: 12) {
-            Text(verbatim: n).font(.system(size: 13, weight: .bold)).foregroundStyle(.white).frame(width: 24, height: 24).background(Color.tint, in: Circle())
+            Text(verbatim: n).font(.system(.body, weight: .bold)).foregroundStyle(.white).frame(width: 24, height: 24).background(Color.tint, in: Circle())
             TwoLine(title: title, sub: sub)
             Spacer()
             Circle().fill(color).frame(width: 8, height: 8)
-            Text(value).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
+            Text(value).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

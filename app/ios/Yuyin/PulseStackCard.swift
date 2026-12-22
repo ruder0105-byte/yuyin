@@ -268,7 +268,7 @@ struct RhythmSheet: View {
                             V5Section(title: String(localized: "今天的脉搏"), right: t.mode == "hr" ? String(localized: "心率比平时静坐（\(t.base_hr ?? 0)）高多少") : t.mode == "talk" ? String(localized: "缺心率 · 用说话的多少") : String(localized: "还没有数据"))
                             if t.mode != "none" { PulseCurve(today: t, picked: $picked, big: true).frame(height: 140) }
                             HStack { ForEach(["08", "10", "12", "14", "16", "18", "20"], id: \.self) { s in Text(s); if s != "20" { Spacer() } } }
-                                .font(.system(size: 10).monospacedDigit()).foregroundStyle(V5.faint)
+                                .font(.system(.callout).monospacedDigit()).foregroundStyle(V5.faint)
                         }.padding(16).porcelain(24)
                         if !t.nodes.isEmpty || !t.marks.isEmpty {
                             VStack(alignment: .leading, spacing: 0) {
@@ -287,16 +287,16 @@ struct RhythmSheet: View {
                             V5Section(title: String(localized: "近 \(model.data?.days ?? 14) 天的专注窗口"))
                             ForEach(ws) { w in
                                 HStack(spacing: 10) {
-                                    Text(displayName(w.label)).font(.system(size: 13, weight: .semibold)).foregroundStyle(V5.ink).lineLimit(1).minimumScaleFactor(0.8).frame(width: L10n.zh ? 34 : 72, alignment: .leading)
+                                    Text(displayName(w.label)).font(.system(.body, weight: .semibold)).foregroundStyle(V5.ink).fixedSize(horizontal: false, vertical: true).frame(width: L10n.zh ? 34 : 72, alignment: .leading)
                                     GeometryReader { g in
                                         ZStack(alignment: .leading) {
                                             Capsule().fill(V5.cardSoft)
                                             Capsule().fill(PulseStackCard.winColor(w.id)).frame(width: g.size.width * CGFloat(w.pct ?? 0) / 100)
                                         }
                                     }.frame(height: 8)
-                                    Text(w.pct.map { "\($0)%" } ?? "—").font(.system(size: 13, weight: .bold).monospacedDigit()).frame(width: 40, alignment: .trailing)
+                                    Text(w.pct.map { "\($0)%" } ?? "—").font(.system(.body, weight: .bold).monospacedDigit()).frame(width: 40, alignment: .trailing)
                                 }
-                                Text(PulseStackCard.winLine(w) + String(localized: " · \(w.days) 天有数据")).font(.system(size: 11.5)).foregroundStyle(V5.sub).padding(.leading, 44).padding(.top, -6)
+                                Text(PulseStackCard.winLine(w) + String(localized: " · \(w.days) 天有数据")).font(.system(.callout)).foregroundStyle(V5.sub).padding(.leading, 44).padding(.top, -6)
                             }
                         }.padding(16).porcelain(24)
                     }
@@ -312,11 +312,11 @@ struct RhythmSheet: View {
         HStack(spacing: 10) {
             Circle().fill(color).frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(V5.ink).lineLimit(1)
-                Text(sub).font(.system(size: 12)).foregroundStyle(V5.sub).lineLimit(1)
+                Text(title).font(.system(.body, weight: .semibold)).foregroundStyle(V5.ink).lineLimit(1)
+                Text(sub).font(.system(.callout)).foregroundStyle(V5.sub).lineLimit(1)
             }
             Spacer()
-            if chevron { Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(V5.faint) }
+            if chevron { Image(systemName: "chevron.right").font(.system(.callout, weight: .bold)).foregroundStyle(V5.faint) }
         }.padding(.vertical, 11).contentShape(Rectangle())
     }
 }

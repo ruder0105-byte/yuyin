@@ -24,7 +24,10 @@ final class SummaryModel: ObservableObject {
     }
     func star(_ sp: SparkItem) async {
         struct R: Decodable { let ok: Bool }
-        _ = try? await V5API.send("/v1/sparks/\(sp.id)", json: ["saved": !sp.saved], as: R.self)
+        guard let ack = try? await V5API.send("/v1/sparks/\(sp.id)", json: ["saved": !sp.saved], as: R.self), ack.ok else {
+            error = String(localized: "保存失败")
+            return
+        }
         if DemoV5.on {                                      // 演示：只在手机上改
             func flip(_ l: SparkList?) -> SparkList? { l.map { SparkList(view: $0.view, ttl_h: $0.ttl_h, sparks: $0.sparks.map { x in var y = x; if y.id == sp.id { y.saved.toggle() }; return y }, counts: $0.counts) } }
             recent = flip(recent); saved = flip(saved).map { SparkList(view: $0.view, ttl_h: $0.ttl_h, sparks: $0.sparks.filter(\.saved) + (sp.saved ? [] : [{ var y = sp; y.saved = true; return y }()]), counts: $0.counts) }
@@ -49,14 +52,14 @@ struct SummaryV5View: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text("洞察与灵感").font(.system(size: 30, weight: .bold)).foregroundStyle(V5.ink)
+                    Text("显示依据").font(.headline).foregroundStyle(V5.ink)
                     Spacer()
                     Button { withAnimation(.easeInOut(duration: 0.2)) { xray.toggle() } } label: {
-                        Text(xray ? "◉ 透视" : "◎ X-Ray").font(.system(size: 12.5, weight: .bold)).foregroundStyle(xray ? .white : V5.xray)
+                        Text(xray ? "已开启" : "已关闭").font(.system(.callout, weight: .bold)).foregroundStyle(xray ? V5.onAccent : V5.xray)
                             .padding(.horizontal, 11).padding(.vertical, 6).background(xray ? AnyShapeStyle(V5.xray) : AnyShapeStyle(V5.xraySoft), in: Capsule())
                     }.buttonStyle(.plain)
                 }.padding(.top, 8)
-                if let e = m.error { Text(e).font(.system(size: 12)).foregroundStyle(V5.amber) }
+                if let e = m.error { Text(e).font(.system(.callout)).foregroundStyle(V5.amber) }
                 insightsCard
                 sparksSection
             }.padding(.horizontal, 18).padding(.bottom, 24)
@@ -81,19 +84,19 @@ struct SummaryV5View: View {
             VStack(alignment: .leading, spacing: 0) {
                 if list.isEmpty {
                     Text(m.insights?.busy == true ? "生成中" : "—")
-                        .font(.system(size: 13.5)).foregroundStyle(V5.sub).padding(.vertical, 16)
+                        .font(.system(.body)).foregroundStyle(V5.sub).padding(.vertical, 16)
                 }
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, ins in
                     Button { openInsight = ins } label: {
                         HStack(alignment: .center, spacing: 10) {
                             let c = InsightSheet.color(ins.tag)
-                            Text(displayName(ins.tag)).font(.system(size: 11, weight: .bold)).foregroundStyle(c.0).padding(.horizontal, 7).padding(.vertical, 3).background(c.1, in: RoundedRectangle(cornerRadius: 6))
+                            Text(displayName(ins.tag)).font(.system(.callout, weight: .bold)).foregroundStyle(c.0).padding(.horizontal, 7).padding(.vertical, 3).background(c.1, in: RoundedRectangle(cornerRadius: 6))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(ins.short ?? ins.title).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(V5.ink).multilineTextAlignment(.leading).lineLimit(2)
-                                if xray, let sp = ins.span { Text("[X-RAY] \(sp) · \(ins.evidence.count) 条依据").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(V5.xray) }
+                                Text(ins.short ?? ins.title).font(.system(.body, weight: .semibold)).foregroundStyle(V5.ink).multilineTextAlignment(.leading).lineLimit(2)
+                                if xray, let sp = ins.span { Text("[X-RAY] \(sp) · \(ins.evidence.count) 条依据").font(.system(.callout, design: .monospaced)).foregroundStyle(V5.xray) }
                             }
                             Spacer(minLength: 4)
-                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(V5.faint)
+                            Image(systemName: "chevron.right").font(.system(.callout, weight: .bold)).foregroundStyle(V5.faint)
                         }.padding(.vertical, 13).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     if i < list.count - 1 { Divider().opacity(0.6) }
@@ -108,8 +111,8 @@ struct SummaryV5View: View {
         let nRecent = m.recent?.counts["recent"] ?? 0, nSaved = m.recent?.counts["saved"] ?? m.saved?.sparks.count ?? 0
         let nPool = m.recent?.counts["filtered"] ?? 0
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center) {
-                Text("灵感库").font(.system(size: 17, weight: .bold)).foregroundStyle(V5.ink)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("灵感库").font(.system(.body, weight: .bold)).foregroundStyle(V5.ink)
                 Spacer()
                 HStack(spacing: 0) {
                     seg("近 2 天 \(nRecent)", 0); seg("★ 收藏 \(nSaved)", 1)
@@ -117,22 +120,22 @@ struct SummaryV5View: View {
             }
             if tab == 1 && !list.isEmpty {
                 Button { showSynth = true } label: {
-                    Label("一键汇总收藏的 \(list.count) 条", systemImage: "wand.and.stars").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(V5.accent)
+                    Label("一键汇总收藏的 \(list.count) 条", systemImage: "wand.and.stars").font(.system(.body, weight: .semibold)).foregroundStyle(V5.accent)
                         .frame(maxWidth: .infinity).padding(.vertical, 11).background(V5.accentSoft, in: RoundedRectangle(cornerRadius: 14))
                 }.buttonStyle(.plain)
             }
             if list.isEmpty {
                 Text("—")
-                    .font(.system(size: 13)).foregroundStyle(V5.faint).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 12).porcelain(20)
+                    .font(.system(.body)).foregroundStyle(V5.faint).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 12).porcelain(20)
             }
-            ForEach(list) { sp in sparkCard(sp) }
+            LazyVStack(spacing: 12) { ForEach(list) { sp in sparkCard(sp) } }
             if nPool > 0 {
                 Button { showRescue = true } label: {
                     HStack {
                         Text("48 小时打捞池").foregroundStyle(V5.sub)
                         Spacer()
                         Text("\(nPool)").fontWeight(.bold).foregroundStyle(V5.xray)
-                    }.font(.system(size: 12.5)).padding(.horizontal, 14).padding(.vertical, 12)
+                    }.font(.system(.callout)).padding(.horizontal, 14).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 16).strokeBorder(V5.xray.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 }.buttonStyle(.plain)
             }
@@ -140,7 +143,7 @@ struct SummaryV5View: View {
     }
     private func seg(_ t: LocalizedStringKey, _ i: Int) -> some View {
         Button { withAnimation(.easeInOut(duration: 0.18)) { tab = i } } label: {
-            Text(t).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(tab == i ? V5.ink : V5.sub).padding(.horizontal, 10).padding(.vertical, 4)
+            Text(t).font(.callout.weight(.semibold)).foregroundStyle(tab == i ? V5.ink : V5.sub).padding(.horizontal, 10).frame(minHeight: 44)
                 .background { if tab == i { Capsule().fill(V5.cardSolid).shadow(color: .black.opacity(0.1), radius: 2, y: 1) } }
         }.buttonStyle(.plain)
     }
@@ -164,20 +167,20 @@ struct SummaryV5View: View {
                     if sp.saved { V5Chip(text: String(localized: "★ 已收藏"), color: V5.green, bg: V5.greenSoft) }
                     else if let h = sp.left_h { V5Chip(text: String(localized: "剩 \(Int(h.rounded()))h"), color: urgent ? V5.amber : V5.faint, bg: urgent ? V5.amberSoft : V5.cardSoft) }
                 }
-                Text(sp.title).font(.system(size: 15, weight: .bold)).foregroundStyle(V5.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                if sp.quote != sp.title { Text("「\(sp.quote)」").font(.system(size: 13.5)).foregroundStyle(V5.sub).lineSpacing(2).lineLimit(3).multilineTextAlignment(.leading) }
+                Text(sp.title).font(.system(.body, weight: .bold)).foregroundStyle(V5.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                if sp.quote != sp.title { Text("「\(sp.quote)」").font(.system(.body)).foregroundStyle(V5.sub).lineSpacing(2).lineLimit(3).multilineTextAlignment(.leading) }
                 HStack(spacing: 8) {
-                    Text(sp.when ?? "").font(.system(size: 11.5)).foregroundStyle(V5.faint)
+                    Text(sp.when ?? "").font(.system(.callout)).foregroundStyle(V5.faint)
                     Spacer()
                     if let t = sp.t_ms, let d = sp.dur_ms, d > 0 {
                         Button { player.toggle(id: sp.id, a: t, b: t + d) } label: {
-                            Text(player.playing == sp.id ? "❚❚ 在听" : "▶ 0:\(String(format: "%02d", min(59, d / 1000)))").font(.system(size: 11.5, weight: .semibold))
+                            Text(player.playing == sp.id ? "❚❚ 在听" : "▶ 0:\(String(format: "%02d", min(59, d / 1000)))").font(.system(.callout, weight: .semibold))
                                 .foregroundStyle(player.playing == sp.id ? .white : V5.sub).padding(.horizontal, 9).padding(.vertical, 4)
                                 .background(player.playing == sp.id ? AnyShapeStyle(V5.accent) : AnyShapeStyle(V5.cardSoft), in: Capsule())
                         }.buttonStyle(.plain)
                     }
                     Button { Task { await m.star(sp) } } label: {
-                        Text(sp.saved ? "★ 已收藏" : "☆ 收藏").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(sp.saved ? V5.green : V5.accent)
+                        Text(sp.saved ? "★ 已收藏" : "☆ 收藏").font(.system(.callout, weight: .semibold)).foregroundStyle(sp.saved ? V5.green : V5.accent)
                             .padding(.horizontal, 9).padding(.vertical, 4).background(sp.saved ? V5.greenSoft : V5.accentSoft, in: Capsule())
                     }.buttonStyle(.plain)
                 }
@@ -191,10 +194,10 @@ struct SummaryV5View: View {
     private var askBar: some View {
         Button { asking = "" } label: {
             HStack(spacing: 10) {
-                Image(systemName: "sparkle").font(.system(size: 14, weight: .bold)).foregroundStyle(V5.accent)
-                Text("问 AI").font(.system(size: 13.5, weight: .semibold)).foregroundStyle(V5.sub).lineLimit(1)
+                Image(systemName: "magnifyingglass").font(.system(.body, weight: .bold)).foregroundStyle(V5.accent)
+                Text("查找对话").font(.system(.body, weight: .semibold)).foregroundStyle(V5.sub).lineLimit(1)
                 Spacer(minLength: 4)
-                Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).frame(width: 28, height: 28).background(V5.accent, in: Circle())
+                Image(systemName: "arrow.right").font(.system(.callout, weight: .bold)).foregroundStyle(V5.onAccent).frame(width: 36, height: 36).background(V5.accent, in: Circle())
             }.padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
             .background(.ultraThinMaterial, in: Capsule())
             .background(V5.card.opacity(0.6), in: Capsule())
@@ -237,16 +240,16 @@ struct InsightSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: "\(displayName(ins.tag)) · \(ins.span ?? "")").font(.system(size: 12, weight: .bold)).foregroundStyle(Self.color(ins.tag).0)
+                    Text(verbatim: "\(displayName(ins.tag)) · \(ins.span ?? "")").font(.system(.callout, weight: .bold)).foregroundStyle(Self.color(ins.tag).0)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(ins.title).font(.system(size: 17, weight: .bold)).foregroundStyle(V5.ink).fixedSize(horizontal: false, vertical: true)
-                        if let s = ins.sub { Text(s).font(.system(size: 13.5)).foregroundStyle(V5.sub) }
-                        if let t = ins.tip { Text("→ " + t).font(.system(size: 14, weight: .semibold)).foregroundStyle(V5.ink).padding(.top, 2).fixedSize(horizontal: false, vertical: true) }
+                        Text(ins.title).font(.system(.body, weight: .bold)).foregroundStyle(V5.ink).fixedSize(horizontal: false, vertical: true)
+                        if let s = ins.sub { Text(s).font(.system(.body)).foregroundStyle(V5.sub) }
+                        if let t = ins.tip { Text("→ " + t).font(.system(.body, weight: .semibold)).foregroundStyle(V5.ink).padding(.top, 2).fixedSize(horizontal: false, vertical: true) }
                     }.padding(14).frame(maxWidth: .infinity, alignment: .leading).porcelain(20)
-                    Text("跨天依据").font(.system(size: 12, weight: .bold)).foregroundStyle(V5.faint).padding(.top, 4)
+                    Text("跨天依据").font(.system(.callout, weight: .bold)).foregroundStyle(V5.faint).padding(.top, 4)
                     VStack(alignment: .leading, spacing: 9) {
                         ForEach(ins.evidence, id: \.self) { e in
-                            Text(e).font(.system(size: 13.5)).foregroundStyle(V5.ink.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                            Text(e).font(.system(.body)).foregroundStyle(V5.ink.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                                 .padding(.leading, 10).overlay(alignment: .leading) { Capsule().fill(Self.color(ins.tag).0.opacity(0.5)).frame(width: 2.5) }
                         }
                     }.padding(14).frame(maxWidth: .infinity, alignment: .leading).porcelain(20)
@@ -259,7 +262,7 @@ struct InsightSheet: View {
                         Button { ask(String(localized: "关于「\(ins.short ?? ins.title)」，再帮我深挖一下")) } label: {
                             Text("✦ 继续问 AI").frame(maxWidth: .infinity).padding(.vertical, 11).background(V5.accentSoft, in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(V5.accent)
                         }
-                    }.font(.system(size: 14, weight: .semibold)).buttonStyle(.plain)
+                    }.font(.system(.body, weight: .semibold)).buttonStyle(.plain)
                 }.padding(16)
             }
             .background(V5Background())
@@ -283,9 +286,9 @@ struct SparkSheet: View {
                     if sp.saved { V5Chip(text: String(localized: "★ 已收藏"), color: V5.green, bg: V5.greenSoft) }
                     else if let h = sp.left_h { V5Chip(text: String(localized: "剩 \(Int(h.rounded()))h"), color: V5.amber, bg: V5.amberSoft) }
                 }
-                Text(sp.title).font(.system(size: 18, weight: .bold)).foregroundStyle(V5.ink).fixedSize(horizontal: false, vertical: true)
-                Text("「\(sp.quote)」").font(.system(size: 15)).foregroundStyle(V5.ink.opacity(0.85)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: "\(SummaryV5View.sourceLabel(sp)) · \(sp.when ?? "")").font(.system(size: 12)).foregroundStyle(V5.faint)
+                Text(sp.title).font(.system(.body, weight: .bold)).foregroundStyle(V5.ink).fixedSize(horizontal: false, vertical: true)
+                Text("「\(sp.quote)」").font(.system(.body)).foregroundStyle(V5.ink.opacity(0.85)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: "\(SummaryV5View.sourceLabel(sp)) · \(sp.when ?? "")").font(.system(.callout)).foregroundStyle(V5.faint)
                 HStack(spacing: 10) {
                     if let t = sp.t_ms, let d = sp.dur_ms, d > 0 {
                         Button { player.toggle(id: sp.id, a: t, b: t + d) } label: {
@@ -295,7 +298,7 @@ struct SparkSheet: View {
                     Button(action: star) {
                         Text(sp.saved ? "取消收藏" : "☆ 收藏").frame(maxWidth: .infinity).padding(.vertical, 11).background(V5.accentSoft, in: RoundedRectangle(cornerRadius: 14)).foregroundStyle(V5.accent)
                     }
-                }.font(.system(size: 14, weight: .semibold)).buttonStyle(.plain)
+                }.font(.system(.body, weight: .semibold)).buttonStyle(.plain)
                 Spacer()
             }.padding(18)
             .background(V5Background())
@@ -316,7 +319,7 @@ struct RescueSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    if list.isEmpty { Text(loaded ? "打捞池是空的" : "在取…").font(.system(size: 13.5)).foregroundStyle(V5.faint).padding(.vertical, 20) }
+                    if list.isEmpty { Text(loaded ? "打捞池是空的" : "在取…").font(.system(.body)).foregroundStyle(V5.faint).padding(.vertical, 20) }
                     ForEach(list) { r in RescueRow(r: r, done: done.contains(r.id)) { Task { await rescue(r) } } }
                 }.padding(16)
             }
@@ -339,15 +342,15 @@ struct RescueRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(r.when ?? "").font(.system(size: 11.5).monospacedDigit()).foregroundStyle(V5.faint)
+                Text(r.when ?? "").font(.system(.callout).monospacedDigit()).foregroundStyle(V5.faint)
                 Spacer()
-                Text("把握 \(r.conf.map { String(format: "%.2f", $0) } ?? "—")").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(V5.xray)
+                Text("把握 \(r.conf.map { String(format: "%.2f", $0) } ?? "—")").font(.system(.callout, design: .monospaced)).foregroundStyle(V5.xray)
             }
-            Text("「\(r.quote)」").font(.system(size: 14)).foregroundStyle(V5.ink).fixedSize(horizontal: false, vertical: true)
+            Text("「\(r.quote)」").font(.system(.body)).foregroundStyle(V5.ink).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button(action: rescue) {
-                    Text(done ? "✓ 已捞回" : "+ 捞回").font(.system(size: 12.5, weight: .bold)).foregroundStyle(done ? V5.green : V5.xray)
+                    Text(done ? "✓ 已捞回" : "+ 捞回").font(.system(.callout, weight: .bold)).foregroundStyle(done ? V5.green : V5.xray)
                         .padding(.horizontal, 12).padding(.vertical, 5).background(done ? V5.greenSoft : V5.xraySoft, in: Capsule())
                 }.buttonStyle(.plain).disabled(done)
             }
@@ -367,8 +370,8 @@ struct SynthSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     if let text {
                         Text(title ?? "").font(.system(size: 19, weight: .bold)).foregroundStyle(V5.ink)
-                        Text(text).font(.system(size: 15)).foregroundStyle(V5.ink.opacity(0.88)).lineSpacing(4).textSelection(.enabled)
-                        Button { UIPasteboard.general.string = (title.map { $0 + "\n\n" } ?? "") + text } label: { Label("复制", systemImage: "doc.on.doc").font(.system(size: 14, weight: .semibold)) }.padding(.top, 6)
+                        Text(text).font(.system(.body)).foregroundStyle(V5.ink.opacity(0.88)).lineSpacing(4).textSelection(.enabled)
+                        Button { UIPasteboard.general.string = (title.map { $0 + "\n\n" } ?? "") + text } label: { Label("复制", systemImage: "doc.on.doc").font(.system(.body, weight: .semibold)) }.padding(.top, 6)
                     } else if let err {
                         Text(err).foregroundStyle(V5.amber)
                     } else {

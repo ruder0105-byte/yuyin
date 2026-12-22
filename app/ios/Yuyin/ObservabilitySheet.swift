@@ -29,14 +29,14 @@ struct ObservabilityCard: View {
                     Image("PendantHero").resizable().scaledToFit().frame(width: 44, height: 44)
                         .background(LinearGradient(colors: [V5.accentSoft, V5.cardSoft], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 12))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(ok ? "Cyber Ruder Plan 全链路正常" : "家里的电脑连不上").font(.system(size: 16, weight: .bold)).lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(V5.ink)
+                        Text(ok ? "Cyber Ruder Plan 全链路正常" : "家里的电脑连不上").font(.system(.body, weight: .bold)).fixedSize(horizontal: false, vertical: true).foregroundStyle(V5.ink)
                         HStack(spacing: 5) {
                             Circle().fill(ok ? V5.green : V5.amber).frame(width: 6, height: 6)
                             Text((watch.state == .paired ? "DevKit 1 · Watch · " : "DevKit 1 · ") + (DemoV5.on ? "12 ms" : link.summary.0)).lineLimit(1)
-                        }.font(.system(size: 12)).foregroundStyle(V5.sub)
+                        }.font(.system(.callout)).foregroundStyle(V5.sub)
                     }
                     Spacer(minLength: 4)
-                    Text("◎ 观测台 ›").font(.system(size: 11.5, weight: .bold)).foregroundStyle(V5.xray).padding(.horizontal, 9).padding(.vertical, 5).background(V5.xraySoft, in: Capsule())
+                    Text("◎ 观测台 ›").font(.system(.callout, weight: .bold)).foregroundStyle(V5.xray).padding(.horizontal, 9).padding(.vertical, 5).background(V5.xraySoft, in: Capsule())
                 }
                 HStack(spacing: 0) {
                     cell(d.map { "\($0.coverage.pend)%" } ?? "—", String(localized: "今日采集覆盖"), V5.ink)
@@ -48,23 +48,23 @@ struct ObservabilityCard: View {
                     mini(String(localized: "手表"), d?.coverage.watch, V5.green)
                     mini(String(localized: "定位"), d?.coverage.phone, V5.blue)
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 2) { Text("日历").font(.system(size: 10.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7); Spacer(minLength: 0); Text(d.map { String(localized: "\($0.coverage.cal)场") } ?? "—").font(.system(size: 10.5).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7) }.foregroundStyle(V5.sub)
+                        HStack(spacing: 2) { Text("日历").font(.system(.callout, weight: .bold)).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Text(d.map { String(localized: "\($0.coverage.cal)场") } ?? "—").font(.system(.callout).monospacedDigit()).fixedSize(horizontal: false, vertical: true) }.foregroundStyle(V5.sub)
                         Capsule().fill(V5.amber.opacity((d?.coverage.cal ?? 0) > 0 ? 0.8 : 0.2)).frame(height: 3.5)
                     }
                 }
-                if let e = m.error, d == nil { Text("观测数据没取到：\(e)").font(.system(size: 11.5)).foregroundStyle(V5.amber) }
+                if let e = m.error, d == nil { Text("观测数据没取到：\(e)").font(.system(.callout)).foregroundStyle(V5.amber) }
             }.padding(15).porcelain(24)
         }.buttonStyle(PressStyle())
     }
     private func cell(_ v: String, _ k: String, _ c: Color) -> some View {
         VStack(spacing: 3) {
-            Text(v).font(.system(size: 18, weight: .bold).monospacedDigit()).foregroundStyle(c)
-            Text(k).font(.system(size: 10.5)).foregroundStyle(V5.faint)
+            Text(v).font(.system(.body, weight: .bold).monospacedDigit()).foregroundStyle(c)
+            Text(k).font(.system(.callout)).foregroundStyle(V5.faint)
         }.frame(maxWidth: .infinity)
     }
     private func mini(_ name: String, _ pct: Int?, _ c: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 2) { Text(name).font(.system(size: 10.5, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7); Spacer(minLength: 0); Text(pct.map { "\($0)%" } ?? "—").font(.system(size: 10.5).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7) }.foregroundStyle(V5.sub)
+            HStack(spacing: 2) { Text(name).font(.system(.callout, weight: .bold)).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0); Text(pct.map { "\($0)%" } ?? "—").font(.system(.callout).monospacedDigit()).fixedSize(horizontal: false, vertical: true) }.foregroundStyle(V5.sub)
             GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(V5.cardSoft); Capsule().fill(c).frame(width: g.size.width * CGFloat(pct ?? 0) / 100) } }.frame(height: 3.5)
         }
     }
@@ -89,7 +89,7 @@ struct ObservabilitySheet: View {
                 }.padding(16)
             }
             .background(V5Background())
-            .navigationTitle("◎ 全量观测台").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("录音与同步详情").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("完成") { dismiss() } } }
             .refreshable { await m.load() }
             .task { await m.load() }
@@ -102,7 +102,7 @@ struct ObservabilitySheet: View {
         let total = d.gaps.reduce(0) { $0 + $1.min }
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("醒着以来的多源覆盖").font(.system(size: 15, weight: .bold)).foregroundStyle(V5.ink)
+                Text("醒着以来的多源覆盖").font(.system(.body, weight: .bold)).foregroundStyle(V5.ink)
                 Spacer()
                 if !d.gaps.isEmpty { V5Chip(text: String(localized: "\(d.gaps.count) 处空窗 \(total)m"), color: V5.amber, bg: V5.amberSoft) }
             }
@@ -110,10 +110,10 @@ struct ObservabilitySheet: View {
             lane(String(localized: "手表"), d.coverage.watch, d.lanes.watch, a, b, V5.green)
             lane(String(localized: "定位"), d.coverage.phone, d.lanes.phone, a, b, V5.blue)
             lane(String(localized: "日历"), nil, d.cal.map { [$0.a, $0.b] }, a, b, V5.amber, label: String(localized: "\(d.coverage.cal) 场"))
-            HStack { Text(clock(a)); Spacer(); Text(clock(b)) }.font(.system(size: 10).monospacedDigit()).foregroundStyle(V5.faint).padding(.leading, L10n.zh ? 44 : 64)
+            HStack { Text(clock(a)); Spacer(); Text(clock(b)) }.font(.system(.callout).monospacedDigit()).foregroundStyle(V5.faint).padding(.leading, L10n.zh ? 44 : 64)
             ForEach(d.gaps) { g in
                 Text(gapLine(g))
-                    .font(.system(size: 12)).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(.callout)).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true)
             }
         }.padding(15).porcelain(22)
     }
@@ -124,7 +124,7 @@ struct ObservabilitySheet: View {
     }
     private func lane(_ name: String, _ pct: Int?, _ runs: [[Int]], _ a: Int, _ b: Int, _ c: Color, label: String? = nil) -> some View {
         HStack(spacing: 8) {
-            Text(name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(V5.sub).lineLimit(1).minimumScaleFactor(0.8).frame(width: L10n.zh ? 36 : 56, alignment: .leading)
+            Text(name).font(.system(.callout, weight: .semibold)).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true).frame(width: L10n.zh ? 54 : 80, alignment: .leading)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 3).fill(V5.cardSoft)
@@ -134,7 +134,7 @@ struct ObservabilitySheet: View {
                     }
                 }
             }.frame(height: 10)
-            Text(label ?? pct.map { "\($0)%" } ?? "—").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(V5.ink).lineLimit(1).minimumScaleFactor(0.7).frame(width: L10n.zh ? 40 : 52, alignment: .trailing)
+            Text(label ?? pct.map { "\($0)%" } ?? "—").font(.system(.callout, weight: .bold).monospacedDigit()).foregroundStyle(V5.ink).fixedSize(horizontal: false, vertical: true).frame(width: L10n.zh ? 66 : 84, alignment: .trailing)
         }
     }
 
@@ -146,20 +146,20 @@ struct ObservabilitySheet: View {
         let rows: [(String, String, Double, Color)] = [
             (String(localized: "原始录音"), h(f.recorded_ms), 1, V5.faint),
             (String(localized: "有效人声"), h(f.speech_ms), Double(f.speech_ms) / Double(rec), V5.blue),
-            (String(localized: "叙事切分"), String(localized: "\(f.scenes) 段"), 0.2, V5.accent),
-            (String(localized: "前台呈现"), String(localized: "\(f.sparks) 灵感 · \(f.insights) 洞察"), 0.12, V5.green),
+            (String(localized: "分段"), String(localized: "\(f.scenes) 段"), 0.2, V5.accent),
+            (String(localized: "已整理"), String(localized: "\(f.sparks) 灵感 · \(f.insights) 洞察"), 0.12, V5.green),
         ]
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("今日 AI 聚合漏斗").font(.system(size: 15, weight: .bold)).foregroundStyle(V5.ink)
+                Text("今日录音").font(.system(.body, weight: .bold)).foregroundStyle(V5.ink)
                 Spacer()
-                Text(f.noise_pct.map { String(localized: "降噪率 \($0)%") } ?? "").font(.system(size: 11.5)).foregroundStyle(V5.sub)
+                Text(f.noise_pct.map { String(localized: "降噪率 \($0)%") } ?? "").font(.system(.callout)).foregroundStyle(V5.sub)
             }
             ForEach(rows, id: \.0) { r in
                 HStack(spacing: 8) {
-                    Text(r.0).font(.system(size: 12, weight: .semibold)).foregroundStyle(V5.sub).frame(width: 60, alignment: .leading)
-                    GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(V5.cardSoft); Capsule().fill(r.3).frame(width: max(4, g.size.width * CGFloat(min(1, r.2)))) } }.frame(height: 8)
-                    Text(r.1).font(.system(size: 11.5, weight: .bold).monospacedDigit()).foregroundStyle(V5.ink).frame(width: 104, alignment: .trailing).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(r.0).font(.system(.callout, weight: .semibold)).foregroundStyle(V5.sub).frame(minWidth: 72, alignment: .leading)
+                    Spacer()
+                    Text(r.1).font(.system(.callout, weight: .bold).monospacedDigit()).foregroundStyle(V5.ink).multilineTextAlignment(.trailing)
                 }
             }
         }.padding(15).porcelain(22)
@@ -169,11 +169,11 @@ struct ObservabilitySheet: View {
     private func rescue(_ d: Observability) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("48 小时打捞池").font(.system(size: 15, weight: .bold)).foregroundStyle(V5.ink)
+                Text("48 小时打捞池").font(.system(.body, weight: .bold)).foregroundStyle(V5.ink)
                 Spacer()
                 V5Chip(text: String(localized: "剩 \(d.rescue.filter { !rescued.contains($0.id) }.count) 条"), color: V5.xray, bg: V5.xraySoft)
             }
-            if d.rescue.isEmpty { Text("—").font(.system(size: 12.5)).foregroundStyle(V5.faint) }
+            if d.rescue.isEmpty { Text("—").font(.system(.callout)).foregroundStyle(V5.faint) }
             ForEach(d.rescue) { r in
                 RescueRow(r: r, done: rescued.contains(r.id)) {
                     Task {
@@ -188,9 +188,9 @@ struct ObservabilitySheet: View {
     private func server(_ d: Observability) -> some View {
         let s = d.server
         return VStack(alignment: .leading, spacing: 6) {
-            HStack { Text("家里电脑与隐私存储").font(.system(size: 15, weight: .bold)).foregroundStyle(V5.ink); Spacer(); V5Chip(text: String(localized: "运行正常"), color: V5.green, bg: V5.greenSoft) }
+            HStack { Text("家里电脑与隐私存储").font(.system(.body, weight: .bold)).foregroundStyle(V5.ink); Spacer(); V5Chip(text: String(localized: "运行正常"), color: V5.green, bg: V5.greenSoft) }
             Text(String(localized: "家里的电脑 · 服务 \(s.version) · 转写 \(s.engine == "fast" ? String(localized: "SenseVoice（快）") : String(localized: "Qwen3-ASR（更准）")) · 分析模型 \(s.model.replacingOccurrences(of: "claude-", with: "Claude ").capitalized) · 原始声音留 \(s.retain_days.map { String(localized: "\($0) 天") } ?? String(localized: "一直"))。"))
-                .font(.system(size: 12.5)).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true)
+                .font(.system(.callout)).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true)
         }.padding(15).porcelain(22)
     }
 }

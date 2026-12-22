@@ -348,28 +348,57 @@ struct ReaderView: View {
 @MainActor
 final class LinePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var playing: Int?
-    private var queue: [Line] = []
+    @Published var failed: Int?
+    private var queue: ArraySlice<Line> = []
     private var player: AVAudioPlayer?
+    private var download: Task<Void, Never>?
+    private var generation = 0
+
+    func stop() {
+        generation &+= 1
+        download?.cancel()
+        download = nil
+        player?.stop()
+        player?.delegate = nil
+        player = nil
+        queue = []
+        failed = nil
+        playing = nil
+    }
+
     func play(_ ls: [Line]) {
-        queue = ls.filter { $0.hide != true }
-        if queue.isEmpty { queue = ls }
+        stop()
+        queue = ls.filter { $0.hide != true }[...]
         next()
     }
+
     private func next() {
-        guard !queue.isEmpty else { playing = nil; return }
-        let l = queue.removeFirst()
-        playing = l.id
-        Task {
+        guard let line = queue.popFirst() else { playing = nil; player = nil; return }
+        playing = line.id
+        let ticket = generation
+        download = Task { [weak self] in
             do {
-                let d = try await Server.audio(lineID: l.id)
-                try? AVAudioSession.sharedInstance().setCategory(.playback)
-                player = try AVAudioPlayer(data: d)
-                player?.delegate = self
-                player?.play()
-            } catch { next() }
+                if Config.demo { throw Server.Failure(errorDescription: nil) }
+                let data = try await Server.audio(lineID: line.id)
+                guard let self, ticket == self.generation, !Task.isCancelled else { return }
+                try AVAudioSession.sharedInstance().setCategory(.playback)
+                let audio = try AVAudioPlayer(data: data)
+                audio.delegate = self
+                self.player = audio
+                guard audio.play() else { throw Server.Failure(errorDescription: nil) }
+            } catch {
+                guard let self, ticket == self.generation, !Task.isCancelled else { return }
+                self.failed = line.id
+                self.next()
+            }
         }
     }
+
     nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully flag: Bool) {
-        Task { @MainActor in self.next() }
+        Task { @MainActor in
+            guard self.player === p else { return }
+            if !flag { self.failed = self.playing }
+            self.next()
+        }
     }
 }

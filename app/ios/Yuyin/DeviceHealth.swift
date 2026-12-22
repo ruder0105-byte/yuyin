@@ -44,8 +44,10 @@ final class Watchdog: ObservableObject {
             }
         }
         let stale = store.lastUpload.map { Date().timeIntervalSince($0) > 3600 } ?? true
-        if store.pendingMs >= 30 * 60_000 && stale {
-            out.append(.init(id: "upload", level: .red, title: String(localized: "\(dur(store.pendingMs)) 声音还在手机里"), detail: String(localized: "家里的电脑一直连不上。声音都存在手机里，不会丢，连上后自动传。"), tile: String(localized: "没传完")))
+        if let issue = store.storageIssue {
+            out.append(.init(id: "upload", level: .red, title: String(localized: "录音存储异常"), detail: issue, tile: String(localized: "录音存储异常")))
+        } else if store.pendingMs >= 30 * 60_000 && stale {
+            out.append(.init(id: "upload", level: .red, title: String(localized: "\(dur(store.pendingMs)) 声音还在手机里"), detail: String(localized: "请检查电脑连接和上传设置，恢复后会自动重试。"), tile: String(localized: "没传完")))
         }
         if pendant.link == .connected, !pendant.charging, !pendant.batteryBouncing, let b = pendant.battery, b < 20 {
             out.append(.init(id: "battery", level: .amber, title: String(localized: "电量 \(b)%，今晚记得充电"), detail: String(localized: "约还能录 \(max(1, b * 39 / 100)) 小时。"), tile: "\(b)%"))
@@ -197,8 +199,8 @@ struct DeviceCenterView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 RouteCard(day: day, dark: false).frame(height: 260)
                                 ForEach((day?.stays ?? []).filter { $0.name != nil }, id: \.a) { st in
-                                    HStack { Text(verbatim: "\(clock(st.a))–\(st.open == true ? String(localized: "现在") : clock(st.b))").font(.system(size: 13).monospacedDigit()).foregroundStyle(V5.sub).frame(width: 96, alignment: .leading)
-                                        Text(displayName(st.name ?? "")).font(.system(size: 14.5, weight: .medium)).foregroundStyle(V5.ink) }
+                                    HStack { Text(verbatim: "\(clock(st.a))–\(st.open == true ? String(localized: "现在") : clock(st.b))").font(.system(.body).monospacedDigit()).foregroundStyle(V5.sub).frame(width: 96, alignment: .leading)
+                                        Text(displayName(st.name ?? "")).font(.system(.body, weight: .medium)).foregroundStyle(V5.ink) }
                                 }
                             }.padding(16)
                         }.background(V5Background())
@@ -214,35 +216,38 @@ struct DeviceCenterView: View {
     /// 顶上两个快捷键：暂停聆听（连着才能按）· 立即同步
     private var quick: some View {
         let on = pendant.link == .connected
-        return HStack(spacing: 12) {
+        return VStack(spacing: 10) {
             Button { if on { pendant.setPaused(!pendant.paused) } else { pendant.connect(); sheet = "link" } } label: {
                 Label(!on ? String(localized: "连接吊坠") : pendant.paused ? String(localized: "继续聆听") : String(localized: "暂停聆听"), systemImage: !on ? "antenna.radiowaves.left.and.right" : pendant.paused ? "mic" : "mic.slash")
-                    .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(pendant.paused ? V5.amber : V5.ink)
+                    .font(.system(.body, weight: .semibold)).foregroundStyle(pendant.paused ? V5.amber : V5.ink)
                     .frame(maxWidth: .infinity, minHeight: 50).porcelain(16)
             }.buttonStyle(PressStyle())
-            Button { store.kick(); context.flush(); UIImpactFeedbackGenerator(style: .light).impactOccurred() } label: {
+            Button { store.flushNow(); store.kick(); context.flush(); UIImpactFeedbackGenerator(style: .light).impactOccurred() } label: {
                 Label(store.uploading ? String(localized: "在传…") : store.pendingMs > 0 ? String(localized: "立即同步 · \(dur(store.pendingMs))") : String(localized: "立即同步"), systemImage: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 14.5, weight: .semibold)).foregroundStyle(V5.accent).lineLimit(1).minimumScaleFactor(0.8)
+                    .font(.system(.body, weight: .semibold)).foregroundStyle(V5.accent)
                     .frame(maxWidth: .infinity, minHeight: 50).porcelain(16)
             }.buttonStyle(PressStyle())
         }
     }
 
     private func grid(_ list: [Tile]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        VStack(spacing: 0) {
             ForEach(list) { t in
+                if t.id != list.first?.id { Divider().padding(.leading, 40) }
                 Button { if let o = t.open { sheet = o } } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Image(systemName: t.icon).font(.system(size: 19, weight: .regular)).foregroundStyle(t.problem == nil ? V5.accent : V5.red).frame(height: 24)
-                        Text(t.name).font(.system(size: 15.5, weight: .semibold)).foregroundStyle(V5.ink)
-                        Spacer(minLength: 4)
-                        Text(t.problem ?? t.value).font(.system(size: 13, weight: t.problem == nil ? .regular : .semibold))
-                            .foregroundStyle(t.problem == nil ? V5.sub : V5.red).lineLimit(2).multilineTextAlignment(.leading)
-                    }
-                    .padding(14).frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-                    .porcelain(20, fill: t.problem == nil ? V5.card : V5.redSoft, stroke: t.problem == nil ? V5.border : V5.red.opacity(0.5))
-                }.buttonStyle(.plain)
+                    HStack(spacing: 13) {
+                        Image(systemName: t.icon).font(.title3).frame(width: 26)
+                            .foregroundStyle(t.problem == nil ? V5.accent : V5.red)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(t.name).font(.headline).foregroundStyle(V5.ink)
+                            Text(t.problem ?? t.value).font(.body).foregroundStyle(t.problem == nil ? V5.sub : V5.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }.multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        if t.open != nil { Image(systemName: "chevron.right").foregroundStyle(V5.sub) }
+                    }.padding(.vertical, 14).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(t.open == nil)
             }
-        }
+        }.padding(.horizontal, 16).porcelain(16)
     }
 }

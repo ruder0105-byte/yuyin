@@ -22,7 +22,7 @@ struct AskAISheet: View {
                         if turns.isEmpty {
                             ForEach(Self.presets, id: \.self) { p in
                                 Button { send(p) } label: {
-                                    HStack { Text(p).font(.system(size: 14, weight: .medium)).foregroundStyle(V5.ink).multilineTextAlignment(.leading); Spacer(); Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).foregroundStyle(V5.accent) }
+                                    HStack { Text(p).font(.system(.body, weight: .medium)).foregroundStyle(V5.ink).multilineTextAlignment(.leading); Spacer(); Image(systemName: "arrow.up.right").font(.system(.callout, weight: .bold)).foregroundStyle(V5.accent) }
                                         .padding(13).porcelain(16)
                                 }.buttonStyle(.plain)
                             }
@@ -43,16 +43,16 @@ struct AskAISheet: View {
     private func turn(_ t: Binding<Turn>) -> some View {
         let v = t.wrappedValue
         return VStack(alignment: .leading, spacing: 8) {
-            HStack { Spacer(); Text(v.q).font(.system(size: 14.5)).foregroundStyle(.white).padding(.horizontal, 13).padding(.vertical, 9).background(V5.accent, in: RoundedRectangle(cornerRadius: 16)) }
+            HStack { Spacer(); Text(v.q).font(.system(.body)).foregroundStyle(V5.onAccent).padding(.horizontal, 13).padding(.vertical, 9).background(V5.accent, in: RoundedRectangle(cornerRadius: 16)) }
             if let r = v.r {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(r.answer).font(.system(size: 15)).foregroundStyle(V5.ink).lineSpacing(3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text(r.answer).font(.system(.body)).foregroundStyle(V5.ink).lineSpacing(3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     if !r.quotes.isEmpty {
                         VStack(alignment: .leading, spacing: 7) {
                             ForEach(r.quotes) { q in
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text("[\(q.n)]").font(.system(size: 11, weight: .bold).monospacedDigit()).foregroundStyle(V5.accent)
-                                    Text("\(q.when) \(q.who)：\(q.text)").font(.system(size: 12.5)).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true)
+                                    Text("[\(q.n)]").font(.system(.callout, weight: .bold).monospacedDigit()).foregroundStyle(V5.accent)
+                                    Text("\(q.when) \(q.who)：\(q.text)").font(.system(.callout)).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(V5.cardSoft.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
@@ -60,15 +60,15 @@ struct AskAISheet: View {
                     HStack {
                         Spacer()
                         Button { Task { await save(t) } } label: {
-                            Text(v.saved ? "★ 已存进灵感库" : "☆ 存进灵感库").font(.system(size: 12.5, weight: .bold)).foregroundStyle(v.saved ? V5.green : V5.accent)
+                            Text(v.saved ? "★ 已存进灵感库" : "☆ 存进灵感库").font(.system(.callout, weight: .bold)).foregroundStyle(v.saved ? V5.green : V5.accent)
                                 .padding(.horizontal, 12).padding(.vertical, 6).background(v.saved ? V5.greenSoft : V5.accentSoft, in: Capsule())
                         }.buttonStyle(.plain).disabled(v.saved)
                     }
                 }.padding(14).porcelain(18)
             } else if let e = v.err {
-                Text(e).font(.system(size: 13.5)).foregroundStyle(V5.amber)
+                Text(e).font(.system(.body)).foregroundStyle(V5.amber)
             } else {
-                HStack(spacing: 8) { ProgressView(); Text("生成中").font(.system(size: 13.5)).foregroundStyle(V5.sub) }.padding(.vertical, 6)
+                HStack(spacing: 8) { ProgressView(); Text("生成中").font(.system(.body)).foregroundStyle(V5.sub) }.padding(.vertical, 6)
             }
         }
     }
@@ -76,9 +76,9 @@ struct AskAISheet: View {
     private var input: some View {
         HStack(spacing: 8) {
             TextField("问点什么…", text: $draft, axis: .vertical).lineLimit(1...4).focused($focused)
-                .font(.system(size: 15)).padding(.horizontal, 14).padding(.vertical, 10).porcelain(20)
+                .font(.system(.body)).padding(.horizontal, 14).padding(.vertical, 10).porcelain(20)
             Button { send(draft) } label: {
-                Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white).frame(width: 40, height: 40)
+                Image(systemName: "arrow.up").font(.system(.body, weight: .bold)).foregroundStyle(V5.onAccent).frame(width: 44, height: 44)
                     .background(draft.trimmingCharacters(in: .whitespaces).isEmpty || busy ? V5.faint : V5.accent, in: Circle())
             }.disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty || busy)
         }.padding(.horizontal, 14).padding(.vertical, 8).background(.ultraThinMaterial)

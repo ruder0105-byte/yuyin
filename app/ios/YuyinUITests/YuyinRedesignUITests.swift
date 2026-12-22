@@ -21,9 +21,31 @@ final class YuyinRedesignUITests: XCTestCase {
     }
 
     func testThreeTabsFavoriteAndLegacyHub() throws {
-        // Status home: three state cards + latest transcripts.
-        XCTAssertTrue(app.staticTexts["Connections"].waitForExistence(timeout: 12), app.debugDescription)
+        // Status home: recording controls and latest transcripts.
+        XCTAssertTrue(app.buttons["capture-toggle"].waitForExistence(timeout: 12), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Latest transcripts"].exists)
+        let toggle = app.buttons["capture-toggle"]
+        XCTAssertEqual(toggle.label, "Pause")
+        toggle.tap()
+        XCTAssertTrue(app.staticTexts["capture-state"].waitForExistence(timeout: 4))
+        XCTAssertEqual(toggle.label, "Resume")
+        toggle.tap()
+        XCTAssertEqual(toggle.label, "Pause")
+        let mark = app.buttons["capture-mark"]
+        mark.tap()
+        XCTAssertEqual(mark.label, "Marked")
+        let play = app.buttons["Play audio"].firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 5))
+        play.tap()
+        XCTAssertTrue(app.staticTexts["Demo audio unavailable"].waitForExistence(timeout: 5))
+        let search = app.buttons["Search recent transcripts"]
+        search.tap()
+        let field = app.textFields["Search recent transcripts"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("zzzzzzqq")
+        XCTAssertTrue(app.staticTexts["No matching transcripts"].waitForExistence(timeout: 6))
+        app.buttons["Cancel"].firstMatch.tap()
         XCTAssertEqual(app.tabBars.buttons.count, 3, app.debugDescription)
 
         // Favorite the first transcript directly from the list, then un-save it.
@@ -62,11 +84,11 @@ final class YuyinRedesignUITests: XCTestCase {
 
         // Back to the first tab; the three top-level destinations must still work.
         app.tabBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.staticTexts["Connections"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["capture-toggle"].waitForExistence(timeout: 8), app.debugDescription)
     }
 
     func testPendantFiltersEditHideAndCalendar() throws {
-        XCTAssertTrue(app.staticTexts["Connections"].waitForExistence(timeout: 12), app.debugDescription)
+        XCTAssertTrue(app.buttons["capture-toggle"].waitForExistence(timeout: 12), app.debugDescription)
 
         // Bring the latest transcript controls into view.
         let onlyMine = app.buttons["Only mine"].firstMatch
@@ -104,12 +126,24 @@ final class YuyinRedesignUITests: XCTestCase {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
         let yesterdayKey = f.string(from: yesterday)
         let dayCell = app.buttons[yesterdayKey].firstMatch
-        if dayCell.waitForExistence(timeout: 4) {
+        if !dayCell.exists { app.buttons["calendar-toggle"].tap() }
+        XCTAssertTrue(dayCell.waitForExistence(timeout: 5))
+        if dayCell.exists {
             dayCell.tap()
             XCTAssertTrue(dayCell.isSelected, app.debugDescription)
             XCTAssertTrue(app.staticTexts["Day summary"].waitForExistence(timeout: 8), app.debugDescription)
         }
 
+        app.buttons["Today"].tap()
+        let source = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'scene-source-'")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 8))
+        for _ in 0..<3 where !source.isHittable { app.swipeUp() }
+        source.tap()
+        XCTAssertTrue(app.navigationBars["Transcript"].waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertTrue(app.buttons["Edit transcript"].firstMatch.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Hide segment"].firstMatch.exists)
+        app.buttons["Done"].firstMatch.tap()
+        for _ in 0..<3 where !app.buttons["Edit day"].firstMatch.isHittable { app.swipeDown() }
         let editDay = app.buttons["Edit day"].firstMatch
         XCTAssertTrue(editDay.waitForExistence(timeout: 8), app.debugDescription)
         for _ in 0..<3 where !editDay.isHittable { app.swipeUp() }

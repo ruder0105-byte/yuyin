@@ -1,33 +1,31 @@
 import SwiftUI
 
-/// v5 四页共用的样子（用户 12-08 定稿，原型 design/v5-*；Token 照 v5-settings 第 03 节）：
-/// 画布浅色 #EEF0F6 + 顶部淡紫雾气，深色 #0C0E14 + 顶部夜靛蓝；瓷白卡片（白 94% + 0.5pt 描边 + 顶部一道高光）；
-/// 语义色：主靛紫 / 专注绿 / 沟通蓝 / 高压橙 / X-Ray 青。四个栏都只用这里的颜色。
+/// 全局色板。纸色底，深松绿用于选择和交互，告警单独用色。
 enum V5 {
     static func dyn(_ light: UInt32, _ dark: UInt32, _ la: CGFloat = 1, _ da: CGFloat = 1) -> Color {
         Color(uiColor: UIColor { t in t.userInterfaceStyle == .dark ? UIColor(hex: dark, alpha: da) : UIColor(hex: light, alpha: la) })
     }
-    static let bg = dyn(0xEEF0F6, 0x0C0E14)
-    static let washTop = dyn(0xDDE0EE, 0x141726)
-    static let card = dyn(0xFFFFFF, 0x181B26, 0.94, 0.92)
-    static let cardSolid = dyn(0xFFFFFF, 0x181B26)
-    static let cardSoft = dyn(0xE6E9F2, 0x212536)
+    static let bg = dyn(0xF8F8F5, 0x111513)
+    static let washTop = dyn(0xEDF3ED, 0x17231E)
+    static let card = dyn(0xFFFFFF, 0x1D2421, 0.94, 0.92)
+    static let cardSolid = dyn(0xFFFFFF, 0x1D2421)
+    static let cardSoft = dyn(0xE6EDE8, 0x28322E)
     static let border = dyn(0x0F172A, 0xFFFFFF, 0.08, 0.09)
     static let borderHi = dyn(0xFFFFFF, 0xFFFFFF, 0.92, 0.08)
-    static let ink = dyn(0x111827, 0xF3F5FA)
-    static let sub = dyn(0x5B6478, 0x98A2B8)
-    static let faint = dyn(0x8892A6, 0x677188)
-    static let accent = dyn(0x5146E5, 0x8A85FF)
-    static let onAccent = dyn(0xFFFFFF, 0x111827)      // 主靛上面的字/点：浅色白，深色深墨
-    static let accentSoft = dyn(0x5146E5, 0x8A85FF, 0.10, 0.16)
-    static let green = dyn(0x0B7A53, 0x34D399)
-    static let greenSoft = dyn(0x0B7A53, 0x34D399, 0.12, 0.15)
+    static let ink = dyn(0x17251F, 0xF2F5EF)
+    static let sub = dyn(0x4B5A54, 0xBFCBC5)
+    static let faint = dyn(0x56655E, 0xACBDB4)
+    static let accent = dyn(0x08604D, 0x80DBC0)
+    static let onAccent = dyn(0xFFFFFF, 0x17251F)      // 选中态前景：浅色白，深色深墨
+    static let accentSoft = dyn(0x08604D, 0x80DBC0, 0.10, 0.16)
+    static let green = dyn(0x12674B, 0x34D399)
+    static let greenSoft = dyn(0x12674B, 0x34D399, 0.12, 0.15)
     static let blue = dyn(0x1D4ED8, 0x60A5FA)
     static let blueSoft = dyn(0x1D4ED8, 0x60A5FA, 0.10, 0.15)
-    static let amber = dyn(0xB45309, 0xFBBF24)
+    static let amber = dyn(0x92440A, 0xFBBF24)
     static let amberSoft = dyn(0xD97706, 0xFBBF24, 0.13, 0.15)
-    static let red = dyn(0xDC2626, 0xF87171)
-    static let redSoft = dyn(0xDC2626, 0xF87171, 0.12, 0.16)
+    static let red = dyn(0xB3362B, 0xFF9187)
+    static let redSoft = dyn(0xB3362B, 0xFF9187, 0.12, 0.16)
     static let xray = dyn(0x0E7490, 0x22D3EE)
     static let xraySoft = dyn(0x0E7490, 0x22D3EE, 0.10, 0.14)
     static let purple = dyn(0x6D28D9, 0xA78BFA)
@@ -48,25 +46,14 @@ extension UIColor {
     }
 }
 
-/// 瓷白卡片：白 94% + 细描边 + 顶部一道高光 + 很淡的投影
+/// 单层分组底，不为每行重复绘制阴影。
 struct Porcelain: ViewModifier {
     var radius: CGFloat = 22
     var fill: Color = V5.card
     var stroke: Color = V5.border
-    @Environment(\.colorScheme) private var scheme
     func body(content: Content) -> some View {
-        // 0.17.1：投影只投在底板上，而且底板是不透明的（以前投在整张卡上：半透明 + 每个字都算影子，滑动掉帧）
-        content
-            .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous).fill(V5.bg)
-                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill))
-                    .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(stroke, lineWidth: 0.5))
-                    .overlay(alignment: .top) {
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .strokeBorder(LinearGradient(colors: [V5.borderHi, .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.08)), lineWidth: 1)
-                    }
-                    .shadow(color: scheme == .dark ? .black.opacity(0.42) : V5.shadow.opacity(0.065), radius: 14, y: 6)
-            }
+        let shape = RoundedRectangle(cornerRadius: min(radius, 18), style: .continuous)
+        content.background(fill, in: shape).overlay(shape.strokeBorder(stroke, lineWidth: 0.5))
     }
 }
 
@@ -74,21 +61,15 @@ extension View {
     func porcelain(_ radius: CGFloat = 22, fill: Color = V5.card, stroke: Color = V5.border) -> some View { modifier(Porcelain(radius: radius, fill: fill, stroke: stroke)) }
 }
 
-/// 页面底：画布色 + 顶部雾气
 struct V5Background: View {
-    var body: some View {
-        ZStack(alignment: .top) {
-            V5.bg
-            LinearGradient(colors: [V5.washTop, V5.bg], startPoint: .top, endPoint: .bottom).frame(height: 320)
-        }.ignoresSafeArea()
-    }
+    var body: some View { V5.bg.ignoresSafeArea() }
 }
 
 /// 小胶囊标签
 struct V5Chip: View {
     var text: String, color: Color = V5.sub, bg: Color = V5.cardSoft
     var body: some View {
-        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(color)
+        Text(text).font(.system(.callout, weight: .semibold)).foregroundStyle(color)
             .padding(.horizontal, 7).padding(.vertical, 2.5).background(bg, in: Capsule())
     }
 }
@@ -98,9 +79,9 @@ struct V5Section: View {
     var title: String, right: String? = nil
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.system(size: 17, weight: .bold)).foregroundStyle(V5.ink)
+            Text(title).font(.system(.body, weight: .bold)).foregroundStyle(V5.ink)
             Spacer()
-            if let right { Text(right).font(.system(size: 12)).foregroundStyle(V5.faint) }
+            if let right { Text(right).font(.system(.callout)).foregroundStyle(V5.faint) }
         }
     }
 }
@@ -200,7 +181,7 @@ struct AskResult: Decodable {
 struct MarkItem: Decodable, Identifiable { let t: Int; var note: String?; var scene: String?; var a: Int?; var doing: String?; var id: Int { t } }
 
 enum V5API {
-    static func get<T: Decodable>(_ path: String, as: T.Type, timeout: TimeInterval = 12) async throws -> T {
+    static func get<T: Decodable>(_ path: String, as: T.Type, timeout: TimeInterval = 12, cache: Bool = true) async throws -> T {
         if DemoV5.on, let d = DemoV5.response(path) { return try JSONDecoder().decode(T.self, from: d) }
         await Server.ready()
         var r = try Server.request(path)
@@ -208,8 +189,12 @@ enum V5API {
         let (data, resp) = try await URLSession.shared.data(for: r)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else { throw Server.Failure(errorDescription: code == 401 ? String(localized: "钥匙不对") : String(localized: "家里的服务出错了（\(code)）")) }
-        Cache.save("v5" + path.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "?", with: "_"), data)
-        return try JSONDecoder().decode(T.self, from: data)
+        try Task.checkCancellation()
+        let result = try JSONDecoder().decode(T.self, from: data)
+        if cache {
+            Cache.save("v5" + path.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "?", with: "_"), data)
+        }
+        return result
     }
     /// 连不上时用手机里上次存的那份
     static func cached<T: Decodable>(_ path: String, as: T.Type) -> T? {

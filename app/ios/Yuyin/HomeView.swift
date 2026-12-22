@@ -445,6 +445,7 @@ struct PendantWeb: UIViewRepresentable {
     var state: String
     var finish = "white"
     var active = true
+    var ready: ((Bool) -> Void)? = nil
     func makeCoordinator() -> Coordinator { Coordinator() }
     func makeUIView(context: Context) -> WKWebView {
         let w = WKWebView()
@@ -452,6 +453,8 @@ struct PendantWeb: UIViewRepresentable {
         w.scrollView.isScrollEnabled = false; w.scrollView.bounces = false
         w.navigationDelegate = context.coordinator
         context.coordinator.web = w
+        context.coordinator.active = active
+        context.coordinator.ready = ready
         context.coordinator.state = state
         context.coordinator.finish = finish
         context.coordinator.load()
@@ -469,7 +472,16 @@ struct PendantWeb: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         weak var web: WKWebView?
         var state = "off", finish = "white", active = true
+        var ready: ((Bool) -> Void)?
         private var loadedInBackground = false, loadedAt: Date?
+        private func checkFrame(_ attempt: Int = 0) {
+            guard let web, ready != nil, attempt < 30 else { return }
+            web.evaluateJavaScript("document.documentElement.classList.contains('ready')") { [weak self] value, _ in
+                guard let self else { return }
+                if (value as? Bool) == true { self.ready?(true); return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.checkFrame(attempt + 1) }
+            }
+        }
         private var observer: NSObjectProtocol?
 
         override init() {
@@ -480,12 +492,14 @@ struct PendantWeb: UIViewRepresentable {
 
         func load() {
             guard let web, let u = Bundle.main.url(forResource: "pendant", withExtension: "html") else { return }
+            if loadedAt != nil { ready?(false) }
             loadedAt = nil
             web.loadFileURL(u, allowingReadAccessTo: u.deletingLastPathComponent())
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             loadedAt = Date()
+            checkFrame()
             loadedInBackground = UIApplication.shared.applicationState != .active
             // 开着的时候显卡资源被收走：页面自己重新载入
             webView.evaluateJavaScript("(function(){ var c = document.querySelector('canvas'); if (c) c.addEventListener('webglcontextlost', function(){ setTimeout(function(){ location.reload() }, 300) }); window.setState && setState('\(state)'); window.setFinish && setFinish('\(finish)'); window.setActive && setActive(\(active)) })()")
@@ -516,7 +530,7 @@ struct LinkSheet: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text(pendant.link == .connected ? "已连接" : pendant.link == .off ? "没连着" : "正在找吊坠…").font(.headline)
-                            Text(pendant.link == .connected ? "\(pendant.name) · \(pendant.rssi.map { "\($0) dBm" } ?? "")" : "—").font(.footnote).foregroundStyle(.secondary)
+                            Text(pendant.link == .connected ? "\(pendant.name) · \(pendant.rssi.map { "\($0) dBm" } ?? "")" : "—").font(.callout).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if pendant.link == .off { Button("连接") { pendant.connect() }.buttonStyle(.borderedProminent) }
@@ -524,7 +538,7 @@ struct LinkSheet: View {
                     }
                 }
                 if let msg = pendant.problem {
-                    Section { Label(msg, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.footnote) }
+                    Section { Label(msg, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout) }
                 }
                 if pendant.boundID == nil || (pendant.link != .connected && !pendant.nearby.filter { $0.id != pendant.boundID }.isEmpty) {
                     Section {
@@ -534,11 +548,11 @@ struct LinkSheet: View {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(n.name).font(.headline).foregroundStyle(.primary)
-                                        Text(!n.secure ? "旧固件 · 没加密" : n.owned ? "绑定过手机 · 是这台就能连上" : "可以添加 · 加密").font(.footnote)
+                                        Text(!n.secure ? "旧固件 · 没加密" : n.owned ? "绑定过手机 · 是这台就能连上" : "可以添加 · 加密").font(.callout)
                                             .foregroundStyle(n.secure && !n.owned ? Color.green : .secondary)
                                     }
                                     Spacer()
-                                    Text(n.rssi > -60 ? "就在旁边" : n.rssi > -75 ? "附近" : "较远").font(.footnote).foregroundStyle(.secondary)
+                                    Text(n.rssi > -60 ? "就在旁边" : n.rssi > -75 ? "附近" : "较远").font(.callout).foregroundStyle(.secondary)
                                 }
                             }   // 0.18：绑定过的也能点。分不清它认的是别人的手机还是这台（有两个吊坠时换过去就换不回来）；不是这台的话吊坠会拒绝，上面那行提示会说明
                         }
@@ -597,7 +611,7 @@ struct TransferSheet: View {
                     LabeledContent("轨迹", value: context.trackPending > 0 ? String(localized: "\(context.trackPending) 个点") : String(localized: "都传了"))
                     LabeledContent("心率", value: context.hrPending > 0 ? String(localized: "\(context.hrPending) 条") : String(localized: "都传了"))
                     LabeledContent("移动方式", value: context.motionPending > 0 ? String(localized: "\(context.motionPending) 条") : String(localized: "都传了"))
-                    if let e = store.lastError { Text(e).font(.footnote).foregroundStyle(.orange) }
+                    if let e = store.lastError { Text(e).font(.callout).foregroundStyle(.orange) }
                     if let d = store.lastUpload { LabeledContent("上次传成功") { Text(d, style: .time) } }
                     Button(store.uploading ? "在传…" : "现在传") { store.kick(); context.flush() }.disabled(store.uploading || (store.pendingMs == 0 && context.trackPending == 0 && context.hrPending == 0 && context.motionPending == 0))
                     Button("删掉最近 10 分钟", role: .destructive) { store.deleteRecent() }
@@ -630,16 +644,16 @@ struct WatchPanel: View {
     }
     private func head(_ icon: String, _ color: Color, _ title: String, _ right: String?) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(color)
-            Text(title).font(.system(size: 15, weight: .semibold))
+            Image(systemName: icon).font(.system(.body, weight: .semibold)).foregroundStyle(color)
+            Text(title).font(.system(.body, weight: .semibold))
             Spacer()
             if let right { Text(right).font(T.caption).foregroundStyle(Color.sub) }
         }
     }
     private func why(_ title: String, _ sub: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.primary.opacity(0.75))
-            Text(sub).font(.system(size: 12.5)).foregroundStyle(Color.sub).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.system(.body, weight: .semibold)).foregroundStyle(Color.primary.opacity(0.75))
+            Text(sub).font(.system(.callout)).foregroundStyle(Color.sub).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -667,7 +681,7 @@ struct WatchPanel: View {
                         Text(String(localized: "今天 \(Int(lo))–\(Int(hi))") + (day?.base_hr.map { String(localized: " · 平时静坐 \($0)") } ?? "")).font(T.caption).foregroundStyle(Color.sub)
                     }
                 }
-                if stale { Text("已经 \(Int(Date().timeIntervalSince(context.heartAt!) / 3600)) 小时没有新的心率：手表没戴或没电").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.orange) }
+                if stale { Text("已经 \(Int(Date().timeIntervalSince(context.heartAt!) / 3600)) 小时没有新的心率：手表没戴或没电").font(.system(.callout, weight: .semibold)).foregroundStyle(.orange) }
                 else if hrs.count > 1 {
                     Spark(points: hrs.map { (Double($0.t - t0) / 86_400_000, $0.bpm) }, base: Double(day?.base_hr ?? 60)).frame(height: 30)
                 }
@@ -713,8 +727,8 @@ struct WatchPanel: View {
     }
     private func stat(_ v: String, _ l: String) -> some View {
         VStack(spacing: 3) {
-            Text(v).font(.system(size: 17, weight: .semibold).monospacedDigit()).foregroundStyle(v == "—" ? Color.sub : Color.primary)
-            Text(l).font(.system(size: 12)).foregroundStyle(Color.sub).lineLimit(1)
+            Text(v).font(.system(.body, weight: .semibold).monospacedDigit()).foregroundStyle(v == "—" ? Color.sub : Color.primary)
+            Text(l).font(.system(.callout)).foregroundStyle(Color.sub).lineLimit(1)
         }.frame(maxWidth: .infinity)
     }
 }

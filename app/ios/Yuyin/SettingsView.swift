@@ -3,9 +3,7 @@ import EventKit
 import SwiftUI
 import UserNotifications
 
-/// 第四栏：设置 v5（用户 12-08 定稿，原型 design/v5-settings）：顶部「系统观测与运行态」主卡（点开全量观测台），
-/// 下面三组瓷白卡片：专注与 AI / 采集与识别 / 硬件、传输与外观。0.16 的功能一样不少（14 项数据来源、推送、声纹、引擎、测速、流量、留存、外观、演示）；
-/// 旧的「AI 总结」（5 张卡片、次日清空）换成「AI 与专注规则」。
+/// 设备、记录工具与偏好设置。诊断仅在打开时请求。
 struct SettingsView: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var link: ServerLink
@@ -20,6 +18,8 @@ struct SettingsView: View {
     @State private var showObs = Config.argText("-open") == "obs"
     @State private var hub: Hub?
     @State private var marked = false
+    @State private var marking = false
+    @State private var markFailed = false
     enum Hub: String, Identifiable { case center, rhythm, insights; var id: String { rawValue } }
     /// 截图、调试用：启动参数 -open src | push | ai | voice | asr | home | keep | about | hw | lang | obs 直接进那一页。
     @State private var path: [String] = {
@@ -46,17 +46,15 @@ struct SettingsView: View {
                         .listRowInsets(EdgeInsets(top: 8, leading: 18, bottom: 2, trailing: 18))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                    ObservabilityCard(m: obs) { showObs = true }
-                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 }
                 Section("全部功能") {
-                    Button { hub = .center } label: { SettingRow(icon: "slider.horizontal.3", color: V5.accent, title: "设备中心", chevron: true) }
+                    Button { hub = .center } label: { SettingRow(icon: "iphone.radiowaves.left.and.right", color: V5.accent, title: "设备中心", chevron: true) }
                     Button { hub = .rhythm } label: { SettingRow(icon: "waveform.path.ecg", color: V5.green, title: "节律", chevron: true) }
-                    Button { marked = true; markNow() } label: { SettingRow(icon: "bookmark.fill", color: V5.blue, title: "标记这一刻", value: marked ? String(localized: "已标记") : "", chevron: true) }
-                    Button { hub = .insights } label: { SettingRow(icon: "sparkles", color: V5.purple, title: "洞察与灵感", chevron: true) }
+                    Button { markNow() } label: { SettingRow(icon: "bookmark.fill", color: V5.blue, title: "标记这一刻", value: marked ? String(localized: "已标记") : "") }.disabled(marking)
+                    Button { hub = .insights } label: { SettingRow(icon: "bookmark.square", color: V5.accent, title: "洞察与灵感", chevron: true) }
                 }.listRowBackground(V5.card)
-                Section("专注与 AI") {
-                    NavigationLink(value: "ai") { SettingRow(icon: "sparkles", color: V5.accent, title: "AI 与专注规则", value: String(localized: "≤3 条 · 48h")) }
+                Section("提醒与偏好") {
+                    NavigationLink(value: "ai") { SettingRow(icon: "slider.horizontal.3", color: V5.accent, title: "总结与筛选") }
                     NavigationLink(value: "push") { SettingRow(icon: "bell.fill", color: .red, title: "通知", value: pushCard || pushDev ? String(localized: "要紧的才推") : String(localized: "关了")) }
                 }.listRowBackground(V5.card)
                 Section("采集与识别") {
@@ -77,15 +75,18 @@ struct SettingsView: View {
                                     Circle().fill(f.2).frame(width: 30, height: 30)
                                         .overlay(Circle().strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
                                         .padding(3).overlay(Circle().strokeBorder(finish == f.0 ? V5.accent : .clear, lineWidth: 2))
-                                }.buttonStyle(.plain).frame(maxWidth: .infinity)
+                                }.buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44)
+                                .accessibilityLabel(Text(f.1)).accessibilityAddTraits(finish == f.0 ? .isSelected : [])
                             }
                         }
                     }.padding(.vertical, 4)
+                    Button { showObs = true } label: { SettingRow(icon: "chart.bar", color: V5.accent, title: "录音与同步详情", chevron: true) }
                     NavigationLink(value: "lang") { SettingRow(icon: "globe", color: V5.blue, title: "语言", value: AppLanguage.name(AppLanguage.choice)) }
                     NavigationLink(value: "about") { SettingRow(icon: "info", color: .gray, title: "关于与演示", value: AboutView.version) }
                 } header: { Text("硬件、传输与外观") }
                 .listRowBackground(V5.card)
             }
+            .listSectionSpacing(16)
             .scrollContentBackground(.hidden)
             .background(V5Background())
             .navigationTitle("全部").navigationBarTitleDisplayMode(.inline)
@@ -111,7 +112,7 @@ struct SettingsView: View {
                 Group {
                     switch h {
                     case .center:
-                        DeviceCenterView(day: app.todayData)
+                        DeviceCenterView(day: app.todayData).task { await app.refreshToday() }
                     case .rhythm:
                         RhythmSheet(model: rhythm)
                     case .insights:
@@ -123,18 +124,27 @@ struct SettingsView: View {
                     }
                 }.presentationDetents([.large]).presentationDragIndicator(.visible)
             }
-            .task { await link.refreshConfig() }
-            .task { while !Task.isCancelled { if app.tab == 2 { await obs.load() }; try? await Task.sleep(nanoseconds: 60_000_000_000) } }
-            .onChange(of: app.tab) { _, t in if t == 2 { Task { await obs.load() } } }
+            .task { if !Config.demo { await link.refreshConfig() } }
+            .alert("标记失败，请检查连接", isPresented: $markFailed) { Button("好") {} }
         }
     }
 
     private func markNow() {
+        guard !marking else { return }
+        marking = true
         let t = nowMs()
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         Task {
-            _ = try? await Server.call("/v1/marks", method: "POST", json: ["device": Config.deviceID, "t": t])
-            await app.refreshToday()
+            defer { marking = false }
+            do {
+                if !Config.demo {
+                    let ack = try await Server.call("/v1/marks", method: "POST", json: ["device": Config.deviceID, "t": t])
+                    guard ack["ok"] as? Bool == true else { markFailed = true; return }
+                }
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                marked = true
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                marked = false
+            } catch { markFailed = true }
         }
     }
 }
@@ -215,13 +225,13 @@ struct SourcesView: View {
     @ViewBuilder private func row(_ x: Item) -> some View {
         let on = x.key == "audio" || !ContextCollector.off(x.key)
         HStack(spacing: 12) {
-            Image(systemName: x.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).frame(width: 30, height: 30).background(x.color, in: RoundedRectangle(cornerRadius: 7))
+            Image(systemName: x.icon).font(.system(.body, weight: .semibold)).foregroundStyle(.white).frame(width: 30, height: 30).background(V5.accent, in: RoundedRectangle(cornerRadius: 7))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(x.title)
-                    if x.new { Text("新").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Color.tint).padding(.horizontal, 5).padding(.vertical, 1).background(Color.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 4)) }
+
                 }
-                if on, let st = status(x.key) { Text(st).font(.system(size: 12, weight: .medium)).foregroundStyle(warn(x.key) ? Color.orange : Color.tint) }
+                if on, let st = status(x.key) { Text(st).font(.system(.callout, weight: .medium)).foregroundStyle(warn(x.key) ? Color.orange : Color.tint) }
             }
             Spacer(minLength: 6)
             if x.key == "audio" { EmptyView() }
@@ -376,16 +386,22 @@ struct SettingRow: View {
     var dot: Color?
     var chevron = false
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 30, height: 30).background(color, in: RoundedRectangle(cornerRadius: 7))
-            Text(title).lineLimit(1).layoutPriority(1)
-            Spacer(minLength: 4)
-            if let dot { Circle().fill(dot).frame(width: 8, height: 8) }
-            Text(value).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-            if chevron { Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(V5.faint) }
-        }
-        .foregroundStyle(V5.ink)
+        HStack(spacing: 13) {
+            Image(systemName: icon).font(.title3).foregroundStyle(V5.accent).frame(width: 26)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    Text(title).font(.body).fixedSize()
+                    Spacer(minLength: 4)
+                    if !value.isEmpty { Text(value).font(.callout).foregroundStyle(V5.sub).fixedSize() }
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(title).font(.body)
+                    if !value.isEmpty { Text(value).font(.callout).foregroundStyle(V5.sub).fixedSize(horizontal: false, vertical: true) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let dot { Circle().fill(dot).frame(width: 9, height: 9) }
+            if chevron { Image(systemName: "chevron.right").font(.callout.weight(.medium)).foregroundStyle(V5.sub) }
+        }.foregroundStyle(V5.ink).frame(minHeight: 44).contentShape(Rectangle())
     }
 }
 
@@ -407,12 +423,12 @@ struct StatusHero: View {
                 .frame(width: 44, height: 44).background((ok == true ? Color.green : ok == false ? .orange : .gray).opacity(0.16), in: Circle())
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
-                Text(sub).font(.subheadline).foregroundStyle(.secondary)
+                Text(sub).font(.callout).foregroundStyle(.secondary)
                 if !chain.isEmpty {
                     HStack(spacing: 5) {
                         ForEach(Array(chain.enumerated()), id: \.offset) { i, c in
-                            if i > 0 { Image(systemName: "arrow.right").font(.system(size: 9)).foregroundStyle(.secondary) }
-                            Text(c.0).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, L10n.zh ? 7 : 5).padding(.vertical, 3)
+                            if i > 0 { Image(systemName: "arrow.right").font(.system(.callout)).foregroundStyle(.secondary) }
+                            Text(c.0).font(.system(.callout)).fixedSize(horizontal: false, vertical: true).padding(.horizontal, L10n.zh ? 7 : 5).padding(.vertical, 3)
                                 .background(Color.soft, in: RoundedRectangle(cornerRadius: 6)).opacity(c.1 ? 1 : 0.4).strikethrough(!c.1)
                         }
                     }.padding(.top, 4)
@@ -516,14 +532,14 @@ struct ServiceView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(e.name)
-                    if link.active?.id == e.id { Text("正在用").font(.system(size: 11)).foregroundStyle(.green).padding(.horizontal, 6).padding(.vertical, 1).background(Color.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 5)) }
-                    if e.custom == true { Text("手动加的").font(.system(size: 11)).foregroundStyle(.secondary) }
+                    if link.active?.id == e.id { Text("正在用").font(.system(.callout)).foregroundStyle(.green).padding(.horizontal, 6).padding(.vertical, 1).background(Color.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 5)) }
+                    if e.custom == true { Text("手动加的").font(.system(.callout)).foregroundStyle(.secondary) }
                 }
-                Text(e.url).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(e.url).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
             if let color { Circle().fill(color).frame(width: 8, height: 8) }
-            Text(text).font(.subheadline).foregroundStyle(.secondary)
+            Text(text).font(.callout).foregroundStyle(.secondary)
         }
     }
 }
@@ -642,8 +658,8 @@ struct VoiceView: View {
                 }
             }
             Section {
-                Button { sheet = .teach } label: { HStack { TwoLine(title: "现在教", sub: "戴着吊坠念一段话，约 20 秒"); Spacer(); Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary) } }
-                Button { sheet = .pick } label: { HStack { TwoLine(title: "从最近的话里挑", sub: "听一听，勾出是你说的那几句"); Spacer(); Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary) } }
+                Button { sheet = .teach } label: { HStack { TwoLine(title: "现在教", sub: "戴着吊坠念一段话，约 20 秒"); Spacer(); Image(systemName: "chevron.right").font(.callout).foregroundStyle(.tertiary) } }
+                Button { sheet = .pick } label: { HStack { TwoLine(title: "从最近的话里挑", sub: "听一听，勾出是你说的那几句"); Spacer(); Image(systemName: "chevron.right").font(.callout).foregroundStyle(.tertiary) } }
             } header: { Text("教它认识你") }
             if enrolled == true {
                 Section {
@@ -705,19 +721,19 @@ struct ListenSheet: View {
                 VStack(spacing: 18) {
                     if !test {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("戴好吊坠，用平时说话的声音念").font(.footnote).foregroundStyle(.secondary)
+                            Text("戴好吊坠，用平时说话的声音念").font(.callout).foregroundStyle(.secondary)
                             Text("今天天气不错，我打算下午出门走一走。路上先去买杯咖啡，再顺便看看有没有新到的书。晚上回来把这周的事情理一理，早点休息。念完可以接着随便说几句，说到圈走完为止。")
-                                .font(.system(size: 18)).lineSpacing(6).padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                                .font(.system(.body)).lineSpacing(6).padding(16).frame(maxWidth: .infinity, alignment: .leading)
                                 .background(Color.card, in: RoundedRectangle(cornerRadius: 14))
                         }
                     } else {
-                        Text("戴着吊坠随便说一句话，说满 5 秒。").font(.subheadline).foregroundStyle(.secondary).padding(.top, 8)
+                        Text("戴着吊坠随便说一句话，说满 5 秒。").font(.callout).foregroundStyle(.secondary).padding(.top, 8)
                     }
                     ZStack {
                         Circle().stroke(Color.soft, lineWidth: 9)
                         Circle().trim(from: 0, to: CGFloat(n) / CGFloat(total)).stroke(Color.tint, style: StrokeStyle(lineWidth: 9, lineCap: .round))
                             .rotationEffect(.degrees(-90)).animation(.linear(duration: 0.3), value: n)
-                        VStack(spacing: 0) { Text(verbatim: "\(n)").font(.system(size: 30, weight: .bold)); Text("/ \(total) 秒").font(.caption).foregroundStyle(.secondary) }
+                        VStack(spacing: 0) { Text(verbatim: "\(n)").font(.system(size: 30, weight: .bold)); Text("/ \(total) 秒").font(.callout).foregroundStyle(.secondary) }
                     }.frame(width: 132, height: 132).padding(.top, 4)
                     Group {
                         switch stage {
@@ -726,7 +742,7 @@ struct ListenSheet: View {
                         case 2: HStack(spacing: 8) { ProgressView(); Text("正在把这段声音传回家…").foregroundStyle(.secondary) }
                         default: Label(result, systemImage: good ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(good ? Color.green : .orange)
                         }
-                    }.font(.subheadline).multilineTextAlignment(.center)
+                    }.font(.callout).multilineTextAlignment(.center)
                     if stage == 0 || stage == 3 {
                         Button(stage == 0 ? "开始" : "再来一次") { job = Task { await run() } }
                             .buttonStyle(.borderedProminent).controlSize(.large).disabled(blocker != nil)
@@ -804,12 +820,12 @@ struct PickSheet: View {
                     ForEach(lines) { l in
                         HStack(spacing: 12) {
                             Button { play(l) } label: {
-                                Image(systemName: playing == l.id ? "speaker.wave.2.fill" : "play.fill").font(.system(size: 12))
+                                Image(systemName: playing == l.id ? "speaker.wave.2.fill" : "play.fill").font(.system(.callout))
                                     .frame(width: 30, height: 30).background(Color.soft, in: Circle())
                             }.buttonStyle(.borderless)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(l.text).font(.system(size: 15))
-                                Text("\(day(l.t)) \(clock(l.t)) · \(max(1, (l.dur ?? 0) / 1000)) 秒").font(.footnote).foregroundStyle(.secondary)
+                                Text(l.text).font(.system(.body))
+                                Text("\(day(l.t)) \(clock(l.t)) · \(max(1, (l.dur ?? 0) / 1000)) 秒").font(.callout).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Image(systemName: picked.contains(l.id) ? "checkmark.circle.fill" : "circle").font(.system(size: 22))

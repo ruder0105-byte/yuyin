@@ -252,7 +252,7 @@ struct FirmwareSheet: View {
         if pendant.link != .connected {
             Section {
                 Button(up.searching ? "正在找…" : "找一找停在升级模式的吊坠") { up.resume(pendant) }.disabled(up.searching)
-                if up.notFound { Text("附近没有停在升级模式的吊坠。").font(.footnote).foregroundStyle(.secondary) }
+                if up.notFound { Text("附近没有停在升级模式的吊坠。").font(.callout).foregroundStyle(.secondary) }
             }
         }
     }
@@ -292,7 +292,7 @@ struct FirmwareSheet: View {
             Label(why, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
             if pendant.link == .connected, target != nil { Button("再试一次") { up.start(pendant) } }
             else { Button(up.searching ? "正在找…" : "找到吊坠，接着升级") { up.resume(pendant) }.disabled(up.searching) }
-            if up.notFound { Text("附近没有停在升级模式的吊坠。等它自己连回来再试，或把开关关一下再打开。").font(.footnote).foregroundStyle(.secondary) }
+            if up.notFound { Text("附近没有停在升级模式的吊坠。等它自己连回来再试，或把开关关一下再打开。").font(.callout).foregroundStyle(.secondary) }
         }
     }
 }
